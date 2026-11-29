@@ -1074,6 +1074,9 @@ tasks.register('linuxAppImage', Exec) {
                                    --add-reads org.mucommander.protocol.onedrive=ALL-UNNAMED \
                                    --add-reads org.mucommander.protocol.s3=ALL-UNNAMED \
                                    --add-reads org.mucommander.protocol.registry=ALL-UNNAMED \
+                                   --add-reads org.mucommander.format.sevenzip=sevenzipjbindings \
+                                   --add-reads org.mucommander.format.sevenzip=sevenzipjbinding \
+                                   --add-reads org.mucommander.format.sevenzip=ALL-UNNAMED \
                                    --add-reads org.mucommander.format.zip=zip4j \
                                    --add-reads org.mucommander.archiver=zip4j \
                                    --add-reads org.mucommander.os.linux=ALL-UNNAMED', \
