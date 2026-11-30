@@ -38,6 +38,7 @@ New features:
 - Support extracting password-protected (AES and ZipCrypto encrypted) zip files.
 - Support creating password-protected zip files, encrypted with AES-256.
 - Added 'Show folders size' to the View menu to calculate and display sizes for all folders in the active panel without selecting them first.
+- macOS: optional dark mode for window decorations - Preferences > Appearance: Light / Dark / Same as system (requires restart).
 
 Improvements:
 - Terminal: Font and color updates now apply instantly.
