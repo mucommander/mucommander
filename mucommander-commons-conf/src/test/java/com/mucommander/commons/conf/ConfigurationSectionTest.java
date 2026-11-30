@@ -50,16 +50,19 @@ public class ConfigurationSectionTest {
      * Tests the {@link ConfigurationSection#removeVariable(String)} method.
      * @param value value to which the variable should be set before being removed.
      */
-    @Test(dataProvider = "setVariable")
+    @Test(dataProvider = "removeVariable")
     public void testRemoveVariable(String value) {
         ConfigurationSection section;
 
         section = new ConfigurationSection();
 
-        assert section.setVariable("var", value);
+        // Setting a never-before-set variable to null or an empty string is a no-op (there's nothing to
+        // remove), so it's only reported as a change when value is neither null nor empty.
+        boolean isNullOrEmpty = value == null || value.isEmpty();
+        assert section.setVariable("var", value) == !isNullOrEmpty;
         assertVariable(section, "var", value);
 
-        assert value == null ? section.removeVariable("var") == null : section.removeVariable("var").equals(value);
+        assert isNullOrEmpty ? section.removeVariable("var") == null : section.removeVariable("var").equals(value);
     }
 
 

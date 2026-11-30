@@ -21,10 +21,6 @@ dependencies {
     api project(':mucommander-translator')
     api project(':sun-net-www')
 
-    // Use JUnit test framework
-    testImplementation(platform('org.junit:junit-bom:5.14.1'))
-    testImplementation('org.junit.jupiter:junit-jupiter')
-    testRuntimeOnly('org.junit.platform:junit-platform-launcher')
     testImplementation 'org.testng:testng:7.11.0'
     testImplementation project(':mucommander-commons-file')
     testImplementation files(project(':mucommander-commons-file').sourceSets.test.output)
@@ -41,7 +37,12 @@ jar {
 }
 
 test {
-    useJUnitPlatform()
+    useTestNG()
+    // Test classes here only inherit @Test methods from abstract base classes in
+    // mucommander-commons-file (no directly-declared @Test methods), which Gradle's
+    // annotation-based scanner doesn't detect. Match by filename instead.
+    scanForTestClasses = false
+    include '**/*Test.class'
     testLogging {
         events "passed", "skipped", "failed"
     }

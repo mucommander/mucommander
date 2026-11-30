@@ -24,3 +24,5 @@ dependencies {
 jar {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+
+test.useTestNG()

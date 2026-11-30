@@ -48,3 +48,14 @@ jar {
                 'Build-Date': new Date().format('yyyyMMdd'))
     }
 }
+
+test {
+    useTestNG()
+    // Test classes here only inherit @Test methods from abstract base classes in
+    // mucommander-commons-file (no directly-declared @Test methods), which Gradle's
+    // annotation-based scanner doesn't detect. Match by filename instead.
+    scanForTestClasses = false
+    include '**/*Test.class'
+    // HDFSFileTest runs against a live HDFS server (see HDFSFileTest.TEMP_FOLDER_PROPERTY)
+    exclude '**/HDFSFileTest.class'
+}
