@@ -48,7 +48,12 @@ allprojects {
     ext.release = 'snapshot'
     configurations {
         comprise
-        compileOnly.extendsFrom comprise
+    }
+    afterEvaluate {
+        def compileOnly = configurations.findByName('compileOnly')
+        if (compileOnly != null) {
+            compileOnly.extendsFrom(configurations.comprise)
+        }
     }
 }
 
@@ -1214,7 +1219,8 @@ tasks.register('msi', Exec) {
                 '--win-menu-group', "muCommander"
 }
 
-configurations.default.canBeResolved=true
+// TODO: fix portable and noarch
+//configurations.default.canBeResolved=true
 
 macAppBundle {
     appName = "muCommander"
