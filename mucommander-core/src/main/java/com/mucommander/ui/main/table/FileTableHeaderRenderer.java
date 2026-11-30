@@ -18,9 +18,11 @@
 
 package com.mucommander.ui.main.table;
 
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
 
+import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JTable;
@@ -30,6 +32,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
 
 import com.mucommander.ui.icon.IconManager;
+import com.mucommander.ui.laf.AquaDarkMode;
 
 
 /**
@@ -42,6 +45,12 @@ public class FileTableHeaderRenderer extends DefaultTableCellRenderer {
 
     private final static ImageIcon ASCENDING_ICON = IconManager.getIcon(IconManager.COMMON_ICON_SET, "arrow_up.png");
     private final static ImageIcon DESCENDING_ICON = IconManager.getIcon(IconManager.COMMON_ICON_SET, "arrow_down.png");
+
+    /**
+     * Border of the headers in the dark appearance of the native macOS Look and Feel, whose own header border
+     * cannot be rendered properly then (it blurs the header text).
+     */
+    private final static Border DARK_AQUA_BORDER = BorderFactory.createMatteBorder(0, 0, 1, 1, Color.GRAY);
 
 
     public FileTableHeaderRenderer() {
@@ -90,7 +99,7 @@ public class FileTableHeaderRenderer extends DefaultTableCellRenderer {
         }
 
         // Use borders made specifically for table headers
-        Border border = UIManager.getBorder("TableHeader.cellBorder");
+        Border border = AquaDarkMode.isActive() ? DARK_AQUA_BORDER : UIManager.getBorder("TableHeader.cellBorder");
         label.setBorder(border);
 
         // Add a tooltip as headers are sometimes too small for the text to fit entirely
