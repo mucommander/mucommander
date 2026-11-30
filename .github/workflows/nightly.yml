@@ -19,13 +19,6 @@ jobs:
           java-version: '21'
           distribution: 'adopt'
       - uses: gradle/actions/setup-gradle@v3
-      - name: Delete existing Release and Tag
-        run: |
-          if gh release view nightly > /dev/null 2>&1; then
-            gh release delete nightly --yes --cleanup-tag
-          fi
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name : Get version
         id: mucommander_version
         run: |
@@ -36,6 +29,13 @@ jobs:
       - name: Get short SHA
         id: git_sha
         run: echo "SHORT_SHA=$(git rev-parse --short=7 HEAD)" >> $GITHUB_OUTPUT
+      - name: Delete existing Release and Tag
+        run: |
+          if gh release view nightly > /dev/null 2>&1; then
+            gh release delete nightly --yes --cleanup-tag
+          fi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   upload-macos-artifacts:
     strategy:
