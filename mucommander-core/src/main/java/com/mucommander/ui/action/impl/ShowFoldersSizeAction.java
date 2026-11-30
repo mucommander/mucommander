@@ -51,12 +51,11 @@ public class ShowFoldersSizeAction extends ParentFolderAction {
         FileTable activeTable = mainFrame.getActiveTable();
         FileTableModel model = (FileTableModel) activeTable.getModel();
 
-        // The model contains the filtered listing, including rows outside the viewport,
-        // but excludes the synthetic parent entry (".."). Do not list the folder again.
-        for (AbstractFile file : model.getFiles()) {
-            if (file != null && file.isDirectory()) {
-                // Reuse the single-directory calculation queue: recursive I/O runs in
-                // the existing background worker, which also updates the size column.
+        // The filtered listing includes off-screen rows and excludes the parent entry ("..").
+        // Keep the cached attributes so the queue's directory check avoids I/O on the event thread.
+        // The existing background worker reads the directory contents and updates the size column.
+        for (AbstractFile file : model.getCachedFiles()) {
+            if (file != null) {
                 model.startDirectorySizeCalculation(activeTable, file);
             }
         }
