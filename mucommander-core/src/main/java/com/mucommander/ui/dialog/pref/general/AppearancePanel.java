@@ -47,8 +47,10 @@ import org.slf4j.LoggerFactory;
 
 import com.mucommander.commons.file.AbstractFile;
 import com.mucommander.commons.file.FileFactory;
+import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.commons.util.ui.layout.ProportionalGridPanel;
 import com.mucommander.commons.util.ui.layout.YBoxPanel;
+import com.mucommander.conf.AppearanceMode;
 import com.mucommander.conf.MuConfigurations;
 import com.mucommander.conf.MuPreference;
 import com.mucommander.conf.MuPreferences;
@@ -107,6 +109,11 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
      * Combo box containing the list of available look&feels.
      */
     private PrefComboBox<String> lookAndFeelComboBox;
+    /**
+     * Combo box containing the appearances (light, dark, same as the system) of the windows.
+     * It exists on macOS only, on other platforms it is <code>null</code>.
+     */
+    private PrefComboBox<AppearanceMode> appearanceModeComboBox;
     /**
      * All available look&feels.
      */
@@ -266,6 +273,9 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
         add(mainPanel, BorderLayout.NORTH);
 
         lookAndFeelComboBox.addDialogListener(parent);
+        if (appearanceModeComboBox != null) {
+            appearanceModeComboBox.addDialogListener(parent);
+        }
         themeComboBox.addDialogListener(parent);
         useSystemFileIconsComboBox.addDialogListener(parent);
         toolbarIconsSizeComboBox.addDialogListener(parent);
@@ -359,7 +369,74 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
         flowPanel.add(new JLabel(dial = new SpinningDial()));
         lnfPanel.add(flowPanel);
 
+        if (OsFamily.MAC_OS.isCurrent()) {
+            lnfPanel.add(createAppearanceModePanel());
+        }
+
         return lnfPanel;
+    }
+
+    /**
+     * Creates the panel that allows to choose the appearance (light, dark or the same as the system) of the windows.
+     * The appearance is applied when muCommander starts, so a change takes effect after a restart.
+     *
+     * @return the appearance panel.
+     */
+    private JPanel createAppearanceModePanel() {
+        appearanceModeComboBox = new PrefComboBox<AppearanceMode>() {
+            @Override
+            public boolean hasChanged() {
+                return getSelectedItem() != getStoredAppearanceMode();
+            }
+        };
+        for (AppearanceMode mode : AppearanceMode.values()) {
+            appearanceModeComboBox.addItem(mode);
+        }
+        appearanceModeComboBox.setSelectedItem(getStoredAppearanceMode());
+        appearanceModeComboBox.setRenderer(new BasicComboBoxRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
+                JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                if (value instanceof AppearanceMode) {
+                    label.setText(getAppearanceModeLabel((AppearanceMode) value));
+                }
+                return label;
+            }
+        });
+
+        JPanel flowPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        flowPanel.add(new JLabel(Translator.get("prefs_dialog.appearance_mode") + ":"));
+        flowPanel.add(appearanceModeComboBox);
+
+        return flowPanel;
+    }
+
+    /**
+     * Returns the appearance that is stored in the preferences.
+     *
+     * @return the stored appearance, the default one if nothing is stored.
+     */
+    private static AppearanceMode getStoredAppearanceMode() {
+        return AppearanceMode.fromString(MuConfigurations.getPreferences()
+                .getVariable(MuPreference.APPEARANCE_MODE, MuPreferences.DEFAULT_APPEARANCE_MODE));
+    }
+
+    /**
+     * Returns the translated name of the given appearance.
+     *
+     * @param mode the appearance.
+     * @return the name of the appearance to be displayed to the user.
+     */
+    private static String getAppearanceModeLabel(AppearanceMode mode) {
+        switch (mode) {
+            case DARK:
+                return Translator.get("prefs_dialog.appearance_mode.dark");
+            case SYSTEM:
+                return Translator.get("prefs_dialog.appearance_mode.system");
+            case LIGHT:
+            default:
+                return Translator.get("prefs_dialog.appearance_mode.light");
+        }
     }
 
     /**
@@ -575,6 +652,11 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
         if (MuConfigurations.getPreferences().setVariable(MuPreference.LOOK_AND_FEEL, lookAndFeels[lookAndFeelComboBox.getSelectedIndex()].getClassName())) {
             resetLookAndFeelButtons();
             SwingUtilities.updateComponentTreeUI(parent);
+        }
+
+        // Appearance (applied when muCommander starts)
+        if (appearanceModeComboBox != null) {
+            MuConfigurations.getPreferences().setVariable(MuPreference.APPEARANCE_MODE, appearanceModeComboBox.getSelectedItem().toString());
         }
 
         // Set ToolBar's icon size
