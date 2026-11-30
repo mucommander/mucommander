@@ -10,7 +10,7 @@ buildscript {
 plugins {
     id 'java'
     id 'org.ajoberstar.grgit' version '5.0.0'
-    id 'edu.sc.seis.launch4j' version '2.5.4'
+    id 'edu.sc.seis.launch4j' version '4.0.0'
 }
 
 // This is the only syntax that appears to work for a local plugin
@@ -770,7 +770,10 @@ tasks.register('createJpmsPackaging') {
 launch4j {
     icon = "$projectDir/package/windows/mucommander.ico"
     mainClassName = "com.mucommander.main.muCommander"
-    jar = "${project.tasks.jar.archiveFileName.get()}"
+    jarTask = tasks.jar
+    // The portable ZIP layout (see the 'portable' task below) places the jar next to the
+    // exe, not in a 'lib' subdirectory (launch4j's default), so the launcher must look there.
+    libraryDir = '.'
     productName = "muCommander"
     companyName = "Arik Hadas"
     version = project.version
@@ -781,13 +784,12 @@ launch4j {
     dontWrapJar = true
     classpath = ['.']
     headerType = "gui"
-    jreMinVersion = "1.8"
+    jreMinVersion = "11"
     if (project.ext.bundleJRE) {
-        bundledJre64Bit = true
+        requires64Bit = true
         bundledJrePath = "jre"
     } else {
         bundledJrePath = '%JAVA_HOME%'
-        bundledJreAsFallback = true
     }
     outfile = "mucommander.exe"
 }
