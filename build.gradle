@@ -802,7 +802,7 @@ tasks.register('portable', Zip) {
         include 'mucommander.exe'
     }
     from (layout.buildDirectory.file("jpms").get().asFile) {
-        include 'mucommander*.jar'
+        include '*.jar'
     }
     from ('package') { include 'license.txt', 'readme.txt' }
     from ('package/unix/mucommander.sh') {
