@@ -82,6 +82,11 @@ public class MuPreferences implements MuPreferencesAPI {
     public static final String  CUSTOM_LOOK_AND_FEELS             = "custom_look_and_feels";
     /** Separator used to tokenise the custom look and feels variable. */
     public static final String  CUSTOM_LOOK_AND_FEELS_SEPARATOR   = ";";
+    /** Appearance (light, dark or the same as the system) of the windows on macOS, see {@link AppearanceMode}.
+     * It is applied when muCommander starts, so a change takes effect after a restart. */
+    public static final String  APPEARANCE_MODE                   = "appearance_mode";
+    /** Default appearance, it is the light one so that the appearance does not change for existing users. */
+    public static final String  DEFAULT_APPEARANCE_MODE           = AppearanceMode.LIGHT.toString();
     /** Controls whether system notifications are enabled. */
     public static final String  ENABLE_SYSTEM_NOTIFICATIONS       = "enable_system_notifications";
     /** System notifications are enabled by default on platforms where a notifier is available and works well enough.
