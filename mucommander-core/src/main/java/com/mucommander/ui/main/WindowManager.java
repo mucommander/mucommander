@@ -27,6 +27,7 @@ import com.mucommander.conf.MuPreference;
 import com.mucommander.conf.MuPreferences;
 import com.mucommander.extension.ExtensionManager;
 import com.mucommander.preload.PreloadedJFrame;
+import com.mucommander.ui.laf.AquaDarkMode;
 import com.mucommander.ui.main.commandbar.CommandBar;
 import com.mucommander.ui.main.frame.MainFrameBuilder;
 import org.slf4j.Logger;
@@ -115,7 +116,10 @@ public class WindowManager implements WindowListener, ConfigurationListener {
 
         if(lnfName == null)
             LOGGER.debug("Could load look'n feel from preferences");
-        
+
+        // Applies to the look&feel that is in use, including the default one that was not switched to above
+        AquaDarkMode.install();
+
         MuConfigurations.addPreferencesListener(this);
 
         if (!additionalLafsLoaded) {    // defer loading other LAFs
@@ -301,6 +305,9 @@ public class WindowManager implements WindowListener, ConfigurationListener {
 
             // Restores the contextual ClassLoader.
             currentThread.setContextClassLoader(oldLoader);
+
+            // Must precede the update of the components, which pick up the UI delegates installed here
+            AquaDarkMode.install();
 
             mainFrames.forEach(MainFrame::updateFileTablesHeaderRenderer);
             mainFrames.forEach(e -> {
