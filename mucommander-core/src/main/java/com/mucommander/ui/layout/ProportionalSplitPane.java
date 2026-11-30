@@ -74,9 +74,7 @@ public class ProportionalSplitPane extends JSplitPane implements ComponentListen
         this.window = window;
         window.addComponentListener(this);
 
-        BasicSplitPaneDivider divider = getDividerComponent();
-        divider.addComponentListener(this);
-        divider.addMouseListener(this);
+        installDividerListeners();
 
         // Set null minimum size for both components so that divider can be moved all the way left/up and right/down
         Dimension nullDimension = new Dimension(0,0);
@@ -84,6 +82,19 @@ public class ProportionalSplitPane extends JSplitPane implements ComponentListen
             leftComponent.setMinimumSize(nullDimension);
         if(rightComponent!=null)
             rightComponent.setMinimumSize(nullDimension);
+    }
+
+    /**
+     * Registers this split pane as a listener of the divider component. The divider is created by the UI delegate,
+     * so it is replaced each time the UI is updated (e.g. when the Look and Feel changes) and the listeners must be
+     * registered on the new one. Registering is idempotent: it is safe to call this method several times.
+     */
+    private void installDividerListeners() {
+        BasicSplitPaneDivider divider = getDividerComponent();
+        divider.removeComponentListener(this);
+        divider.addComponentListener(this);
+        divider.removeMouseListener(this);
+        divider.addMouseListener(this);
     }
 
 
@@ -150,6 +161,16 @@ public class ProportionalSplitPane extends JSplitPane implements ComponentListen
     ////////////////////////
     // Overridden methods //
     ////////////////////////
+
+    /**
+     * Updates the UI delegate, which creates a new divider component, and registers the listeners on it.
+     * Note that this method is also called by the {@link JSplitPane} constructor.
+     */
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        installDividerListeners();
+    }
 
     @Override
     public void setOrientation(int orientation) {
