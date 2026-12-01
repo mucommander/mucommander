@@ -26,8 +26,14 @@ If you want to get involved in muCommander or have any question or issue to disc
 
 ### Prerequisites
 
-  - Java Development Kit (JDK) 11 or later
+  - Java Development Kit (JDK) 17 or later (required by the Gradle 9.9.3 daemon that the wrapper downloads)
   - Git
+
+If your default `java` is older than 17, point Gradle at a newer JDK for the build commands below, either per invocation:
+```
+JAVA_HOME=/path/to/jdk-17 ./gradlew run
+```
+or persistently by setting `org.gradle.java.home=/path/to/jdk-17` in `~/.gradle/gradle.properties`.
 
 
 ### Forks and pull requests

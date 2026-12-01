@@ -1228,6 +1228,8 @@ macAppBundle {
     mainClassName = "com.mucommander.main.muCommander"
     appStyle = "universalJavaApplicationStub"
     bundleJRE = false
+    // 'default' is not resolvable in modern Gradle; use the resolvable runtime classpath instead
+    runtimeConfigurationName = "runtimeClasspath"
     bundleIdentifier = "com.mucommander.muCommander"
     jvmVersion = "1.6+"
     icon = "package/osx/icon.icns"
