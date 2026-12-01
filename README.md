@@ -33,7 +33,7 @@ The JVM that launches the wrapper (the `java` on your `PATH`, or `$JAVA_HOME` if
 ```
 JAVA_HOME=/path/to/jdk-17 ./gradlew run
 ```
-Optionally, once the launcher JVM qualifies, you can make Gradle's daemon run on a specific JDK by setting `org.gradle.java.home=/path/to/jdk-17` in `~/.gradle/gradle.properties`.
+Optionally, once the launcher JVM qualifies, you can make Gradle's daemon run on a specific JDK by setting `org.gradle.java.home=/path/to/jdk-17` in `~/.gradle/gradle.properties`. If such an override already exists and points to an older JDK, update it (or remove it) as well - choosing a newer launcher JVM does not override it.
 
 
 ### Forks and pull requests
