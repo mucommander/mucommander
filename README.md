@@ -29,11 +29,11 @@ If you want to get involved in muCommander or have any question or issue to disc
   - Java Development Kit (JDK) 17 or later (required by the Gradle 9.9.3 daemon that the wrapper downloads)
   - Git
 
-If your default `java` is older than 17, point Gradle at a newer JDK for the build commands below, either per invocation:
+The JVM that launches the wrapper (the `java` on your `PATH`, or `$JAVA_HOME` if set) must itself be JDK 17 or later, since Gradle 9 cannot start on an older JVM. If you keep several JDKs installed, select a 17+ one for a command with:
 ```
 JAVA_HOME=/path/to/jdk-17 ./gradlew run
 ```
-or persistently by setting `org.gradle.java.home=/path/to/jdk-17` in `~/.gradle/gradle.properties`.
+Optionally, once the launcher JVM qualifies, you can make Gradle's daemon run on a specific JDK by setting `org.gradle.java.home=/path/to/jdk-17` in `~/.gradle/gradle.properties`.
 
 
 ### Forks and pull requests
