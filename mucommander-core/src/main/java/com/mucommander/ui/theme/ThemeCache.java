@@ -17,6 +17,9 @@
 
 package com.mucommander.ui.theme;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.awt.Color;
 import java.awt.Font;
 import java.util.WeakHashMap;
@@ -28,7 +31,7 @@ import java.util.WeakHashMap;
  * @author Mariusz Jakubowski
  */
 public class ThemeCache implements ThemeListener {
-    
+
     // - Color definitions -----------------------------------------------------------
     // -------------------------------------------------------------------------------
     public static Color[][][] foregroundColors;
@@ -57,7 +60,10 @@ public class ThemeCache implements ThemeListener {
     
     /** Theme cache instance */
     public static final ThemeCache instance = new ThemeCache();
-  
+
+    /** Listeners. Must be initialized before the instance is registered for theme events. */
+    private static final WeakHashMap<ThemeListener, ?> listeners = new WeakHashMap<ThemeListener, Object>();
+
     // - Initialisation --------------------------------------------------------------
     // -------------------------------------------------------------------------------
     static {
@@ -114,18 +120,16 @@ public class ThemeCache implements ThemeListener {
 
         unmatchedForeground                                = ThemeManager.getCurrentColor(Theme.FILE_TABLE_UNMATCHED_FOREGROUND_COLOR);
         unmatchedBackground                                = ThemeManager.getCurrentColor(Theme.FILE_TABLE_UNMATCHED_BACKGROUND_COLOR);
-        tableFont                                          = ThemeManager.getCurrentFont(Theme.FILE_TABLE_FONT);
 
         activeOutlineColor                                 = ThemeManager.getCurrentColor(Theme.FILE_TABLE_SELECTED_OUTLINE_COLOR);
         inactiveOutlineColor                               = ThemeManager.getCurrentColor(Theme.FILE_TABLE_INACTIVE_SELECTED_OUTLINE_COLOR);
 
-        ThemeManager.addCurrentThemeListener(instance);
+        // Register and fetch the current scaled font atomically with event delivery, so a scale refresh
+        // overlapping this initialization cannot leave tableFont stale.
+        ThemeManager.addCurrentThemeListenerAndApplyFont(instance, Theme.FILE_TABLE_FONT,
+                font -> tableFont = font);
     }
 
-   
-    /** Listeners. */
-    private static WeakHashMap<ThemeListener, ?> listeners = new WeakHashMap<ThemeListener, Object>();
-    
 
     private ThemeCache() {
 	}
@@ -373,5 +377,5 @@ public class ThemeCache implements ThemeListener {
      	}
     	fireFontChanged(event);
     }
-	
+
 }

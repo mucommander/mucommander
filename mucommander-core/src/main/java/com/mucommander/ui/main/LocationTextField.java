@@ -89,7 +89,6 @@ public class LocationTextField extends ProgressTextField implements LocationList
         this.folderPanel = folderPanel;
 
         // Applies theme values.
-        setFont(ThemeManager.getCurrentFont(Theme.LOCATION_BAR_FONT));
         setDisabledTextColor(ThemeManager.getCurrentColor(Theme.LOCATION_BAR_FOREGROUND_COLOR));
         setForeground(ThemeManager.getCurrentColor(Theme.LOCATION_BAR_FOREGROUND_COLOR));
         setBackground(ThemeManager.getCurrentColor(Theme.LOCATION_BAR_BACKGROUND_COLOR));
@@ -106,7 +105,9 @@ public class LocationTextField extends ProgressTextField implements LocationList
 
         enableAutoCompletion();
 
-        ThemeManager.addCurrentThemeListener(this);
+        // Register and apply the current scaled font atomically with event delivery, so a scale refresh
+        // that overlaps this construction cannot leave the field with a stale font.
+        ThemeManager.addCurrentThemeListenerAndApplyFont(this, Theme.LOCATION_BAR_FONT, this::setFont);
     }
 
     /**

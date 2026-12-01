@@ -19,6 +19,7 @@ package com.mucommander.ui.chooser;
 
 import com.mucommander.commons.util.ui.layout.YBoxPanel;
 import com.mucommander.translator.Translator;
+import com.mucommander.ui.theme.UIScaling;
 
 import javax.swing.Box;
 import javax.swing.JCheckBox;
@@ -169,8 +170,27 @@ public class FontChooser extends YBoxPanel implements ActionListener {
      * Updates the preview panel.
      */
     private void updatePreview() {
-        preview.setFont(font);
+        // The selected font is kept in logical size; scaling is applied to the preview only.
+        preview.setFont(UIScaling.scale(font));
         preview.repaint();
+    }
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        if (preview != null && font != null) {
+            // Recompute displayed font from unchanged logical selection on L&F/scale change
+            updatePreview();
+        }
+    }
+
+    /**
+     * Recomputes the preview font from the unchanged logical selection.
+     * Called on UI scale changes without marking the theme as edited.
+     */
+    public void refreshPreviewFont() {
+        if (preview != null && font != null)
+            updatePreview();
     }
 
     /**

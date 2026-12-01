@@ -58,7 +58,7 @@ public class InternalEditAction extends AbstractViewerAction {
 
         ImageIcon icon;
         if((icon = getStandardIcon(EditAction.class)) != null)
-            setIcon(icon);
+            setIcon(icon, () -> getStandardIcon(EditAction.class));
     }
 
     // - AbstractViewerAction implementation ---------------------------------------------------------------------------

@@ -42,6 +42,7 @@ import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.main.table.CellLabel;
 import com.mucommander.ui.theme.Theme;
 import com.mucommander.ui.theme.ThemeData;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * @author Nicolas Rinaudo
@@ -159,7 +160,7 @@ class FilePreviewPanel extends JScrollPane implements PropertyChangeListener {
             changeSelection(0, 0, false, false);
 
             // Initialises row dimensions.
-            setRowHeight(data.getFont(ThemeData.FILE_TABLE_FONT));
+            setRowHeight(UIScaling.scale(data.getFont(ThemeData.FILE_TABLE_FONT)));
             setIntercellSpacing(new Dimension(0,0));
 
             // Initialises the table header.
@@ -192,7 +193,7 @@ class FilePreviewPanel extends JScrollPane implements PropertyChangeListener {
             int         rowCount;
             int         width;
 
-            fm       = getFontMetrics(data.getFont(ThemeData.FILE_TABLE_FONT));
+            fm       = getFontMetrics(UIScaling.scale(data.getFont(ThemeData.FILE_TABLE_FONT)));
             rowCount = getModel().getRowCount();
             width    = 0;
             for(int i = 0; i < rowCount; i++)
@@ -343,7 +344,7 @@ class FilePreviewPanel extends JScrollPane implements PropertyChangeListener {
             // Text label foreground.
             else {
                 currentLabel = label;
-                currentLabel.setFont(data.getFont(ThemeData.FILE_TABLE_FONT));
+                currentLabel.setFont(UIScaling.scale(data.getFont(ThemeData.FILE_TABLE_FONT)));
                 currentLabel.setText((String)value);
                 currentLabel.setForeground(getForegroundColor(row, isSelected));
             }

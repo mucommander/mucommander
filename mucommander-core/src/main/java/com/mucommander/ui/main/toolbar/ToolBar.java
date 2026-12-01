@@ -50,6 +50,7 @@ import com.mucommander.ui.button.NonFocusableButton;
 import com.mucommander.ui.button.PopupButton;
 import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.main.MainFrame;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * This class is the icon toolbar attached to a MainFrame, triggering events when buttons are clicked.
@@ -102,7 +103,7 @@ public class ToolBar extends JToolBar implements ConfigurationListener, MouseLis
     private void addButtons(ActionId[] actionIds) {
         for (ActionId actionId : actionIds) {
             if(actionId==null)
-                addSeparator(SEPARATOR_DIMENSION);
+                addSeparator(UIScaling.scale(SEPARATOR_DIMENSION));
             else {
                 // Get a MuAction instance
                 MuAction action = ActionManager.getActionInstance(actionId, mainFrame);
@@ -188,7 +189,7 @@ public class ToolBar extends JToolBar implements ConfigurationListener, MouseLis
         ImageIcon icon = IconManager.getScaledIcon((ImageIcon)button.getAction().getValue(Action.SMALL_ICON), scaleFactor);
 
         if(!OsFamily.MAC_OS.isCurrent())     // Add padding around the icon so the button feels less crowded
-            icon = IconManager.getPaddedIcon(icon, new Insets(3, 4, 3, 4));
+            icon = IconManager.getPaddedIcon(icon, UIScaling.scale(new Insets(3, 4, 3, 4)));
 
         button.setIcon(icon);
     }
@@ -266,6 +267,17 @@ public class ToolBar extends JToolBar implements ConfigurationListener, MouseLis
 		removeAll();
 		addButtons(ToolBarAttributes.getActions());
 	}
+
+    /**
+     * Recreates the buttons and the separators of this toolbar, so that the icon size, the icon padding and the
+     * separator dimensions match the current UI scale. They are calculated when the buttons are created, so the
+     * buttons have to be created again when the UI scale changes. The actions' icons must have been reloaded first.
+     */
+    public void refreshScale() {
+        toolBarActionsChanged();
+        revalidate();
+        repaint();
+    }
 
     /**
      * PopupButton used for 'Go back' and 'Go forward' actions which displays the list of back/forward folders in the

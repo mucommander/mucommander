@@ -47,6 +47,7 @@ import com.mucommander.job.impl.TransferFileJob;
 import com.mucommander.translator.Translator;
 import com.mucommander.ui.icon.SpinningDial;
 import com.mucommander.ui.main.MainFrame;
+import com.mucommander.ui.theme.UIScaling;
 import com.mucommander.ui.text.FilePathField;
 
 import static com.mucommander.ui.dialog.QuestionDialog.DIALOG_DISPOSED_ACTION;
@@ -120,7 +121,7 @@ public abstract class TransferDestinationDialog extends JobDialog implements Act
         spinningDial = new SpinningDial(false);
         borderPanel.add(new JLabel(spinningDial), BorderLayout.EAST);
         mainPanel.add(borderPanel);
-        mainPanel.addSpace(10);
+        mainPanel.addSpace(UIScaling.scale(10));
         pathField.getDocument().addDocumentListener(this);
 
         // Path field will receive initial focus
@@ -137,7 +138,7 @@ public abstract class TransferDestinationDialog extends JobDialog implements Act
             }
             mainPanel.add(fileExistsActionComboBox);
 
-            mainPanel.addSpace(10);
+            mainPanel.addSpace(UIScaling.scale(10));
 
             skipErrorsCheckBox = new JCheckBox(Translator.get("destination_dialog.skip_errors"));
             mainPanel.add(skipErrorsCheckBox);
@@ -159,7 +160,7 @@ public abstract class TransferDestinationDialog extends JobDialog implements Act
         okButton.setEnabled(false);
         JButton cancelButton = new JButton(Translator.get("cancel"));
 
-        YBoxPanel buttonsPanel = new YBoxPanel(10);
+        YBoxPanel buttonsPanel = new YBoxPanel(UIScaling.scale(10));
         buttonsPanel.add(createButtonsPanel(createFileDetailsButton(fileDetailsPanel),
                 DialogToolkit.createOKCancelPanel(okButton, cancelButton, getRootPane(), this)));
         buttonsPanel.add(fileDetailsPanel);

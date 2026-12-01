@@ -74,6 +74,7 @@ import com.mucommander.ui.event.LocationListener;
 import com.mucommander.ui.icon.CustomFileIconProvider;
 import com.mucommander.ui.icon.FileIcons;
 import com.mucommander.ui.icon.IconManager;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * <code>DrivePopupButton</code> is a button which, when clicked, pops up a menu with a list of volumes items that be
@@ -148,7 +149,7 @@ public class DrivePopupButton extends PopupButton implements BookmarkListener, C
         MuConfigurations.addPreferencesListener(this);
 
         if (OsFamily.MAC_OS.isCurrent()) {
-            setMargin(new Insets(1, 1, 1, 1));
+            setMargin(UIScaling.scaleLookAndFeelMargin(new Insets(1, 1, 1, 1)));
             putClientProperty("JComponent.sizeVariant", "small");
             putClientProperty("JButton.buttonType", "textured");
         }
@@ -533,6 +534,15 @@ public class DrivePopupButton extends PopupButton implements BookmarkListener, C
     ///////////////////////////////////
     // ConfigurationListener methods //
     ///////////////////////////////////
+
+    /**
+     * Loads the button's icon again, e.g. after the UI scale, and with it the file icon dimension, has changed, as the
+     * icon is loaded at the scale in effect when the current folder is set. Must be called on the event dispatch thread.
+     */
+    public void refreshIcon() {
+        if (folderPanel.getCurrentFolder() != null)
+            updateButton();
+    }
 
     /**
      * Listens to certain configuration variables.

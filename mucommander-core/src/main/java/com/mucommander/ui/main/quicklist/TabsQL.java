@@ -33,6 +33,7 @@ import com.mucommander.ui.main.FolderPanel;
 import com.mucommander.ui.main.tabs.FileTableTab;
 import com.mucommander.ui.main.tabs.FileTableTabHeader;
 import com.mucommander.ui.main.tabs.PrintableFileTableTabFactory;
+import com.mucommander.ui.quicklist.QuickListContainer;
 import com.mucommander.ui.quicklist.QuickListWithIcons;
 import com.mucommander.ui.tabs.TabFactory;
 
@@ -49,12 +50,22 @@ public class TabsQL extends QuickListWithIcons<FileTableTab> {
 	private TabFactory<FileTableTab, FileTableTab> tabsFactory = new PrintableFileTableTabFactory();
 	
 	Icon lockedTabIcon = IconManager.getIcon(IconManager.COMMON_ICON_SET, FileTableTabHeader.LOCKED_ICON_NAME);
-	Icon unlockedTabIcon = new EmptyIcon(8, 9);
+	Icon unlockedTabIcon = new EmptyIcon(lockedTabIcon.getIconWidth(), lockedTabIcon.getIconHeight());
 	
 	public TabsQL(FolderPanel folderPanel) {
 		super(folderPanel, ActionProperties.getActionLabel(ActionType.ShowTabsQL), Translator.get("tabs_quick_list.empty_message"));
 		
 		this.folderPanel = folderPanel;
+	}
+
+	@Override
+	protected boolean prepareForShowing(QuickListContainer container) {
+		// Reload the icons at the current UI scale each time the popup is opened so that they
+		// follow scale changes, and keep the unlocked placeholder aligned with the actual
+		// dimensions of the locked icon (which need not equal its nominal size at fractional scales).
+		lockedTabIcon = IconManager.getIcon(IconManager.COMMON_ICON_SET, FileTableTabHeader.LOCKED_ICON_NAME);
+		unlockedTabIcon = new EmptyIcon(lockedTabIcon.getIconWidth(), lockedTabIcon.getIconHeight());
+		return super.prepareForShowing(container);
 	}
 
 	@Override

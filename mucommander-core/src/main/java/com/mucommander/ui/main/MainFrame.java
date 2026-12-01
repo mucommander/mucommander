@@ -66,6 +66,7 @@ import com.mucommander.ui.button.ToolbarMoreButton;
 import com.mucommander.ui.event.ActivePanelListener;
 import com.mucommander.ui.event.LocationEvent;
 import com.mucommander.ui.event.LocationListener;
+import com.mucommander.ui.icon.FileIcons;
 import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.layout.ProportionalSplitPane;
 import com.mucommander.ui.main.commandbar.CommandBar;
@@ -78,6 +79,7 @@ import com.mucommander.ui.main.tabs.ConfFileTableTab;
 import com.mucommander.ui.main.toolbar.ToolBar;
 import com.mucommander.ui.notifier.NotifierProvider;
 import com.mucommander.ui.terminal.TerminalIntegration;
+import com.mucommander.ui.theme.UIScaling;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -161,7 +163,99 @@ public class MainFrame implements LocationListener {
         }
     }
 
+    /** The UI scale and its change count (see {@link WindowManager#getScaleGeneration()}) before the frame was built */
+    private float scaleAtStart;
+    private int scaleGenerationAtStart;
+    private int lookAndFeelGenerationAtStart;
+
+    /**
+     * Remembers the UI scale in effect before the folder panels are created. If the scale changes while the frame is
+     * being built or before it is registered in the {@link WindowManager}, the global scale refresh may miss it.
+     */
+    private void captureScaleAtStart() {
+        scaleAtStart = UIScaling.getScaleFactor();
+        scaleGenerationAtStart = WindowManager.getScaleGeneration();
+        lookAndFeelGenerationAtStart = WindowManager.getLookAndFeelGeneration();
+    }
+
+    /**
+     * Whether the UI scale has changed since the frame started being built. The change count is compared too, as
+     * comparing the scales alone cannot detect a scale that went up and back down in the meantime.
+     */
+    private boolean isScaleStale() {
+        return WindowManager.getScaleGeneration() != scaleGenerationAtStart
+                || UIScaling.getScaleFactor() != scaleAtStart;
+    }
+
+    /** Whether the look &amp; feel has changed since the frame started being built. */
+    private boolean isLookAndFeelStale() {
+        return WindowManager.getLookAndFeelGeneration() != lookAndFeelGenerationAtStart;
+    }
+
+    /**
+     * Applies the current UI scale and look &amp; feel again to this frame if they have changed since the frame
+     * started being built, on the event dispatch thread. Called once the components are created and once the frame
+     * is registered in the {@link WindowManager}, as global refreshes do not reach a frame in between. It is harmless
+     * to call it at any time: components that do not exist yet are skipped, they are sized for the scale in effect
+     * when created.
+     */
+    public void refreshScaleIfStale() {
+        boolean scaleStale = isScaleStale();
+        boolean lookAndFeelStale = isLookAndFeelStale();
+        if (!scaleStale && !lookAndFeelStale)
+            return;
+
+        SwingUtilities.invokeLater(() -> {
+            if (lookAndFeelStale) {
+                // The header renderers depend on the look & feel, and are chosen before the UI is updated, as in
+                // WindowManager#setLookAndFeel
+                updateFileTablesHeaderRenderer();
+                // Components that were not attached to the window when the look & feel was installed were not
+                // reached by the update of the windows' UI
+                SwingUtilities.updateComponentTreeUI(getJFrame());
+                // Installing the UI delegates registers the split panes' accessibility shortcuts again
+                disableSplitPaneShortcuts();
+            }
+            if (scaleStale) {
+                refreshFolderPanelsScale();
+                // The icon dimension is cached: recompute it before the row heights derive from it, as file icons
+                // would be clipped by rows sized for the previous scale
+                FileIcons.refreshIconDimension();
+                // The drive buttons' icons are loaded at the file icon dimension, which is up to date only now
+                refreshDriveButtonsIcon();
+                updateFileTablesRowHeight();
+                refreshStatusBarScale();
+                // Actions that were still being created when the scale change reloaded the action icons were missed,
+                // and kept the icons they loaded at the previous scale: reload them before the buttons are refreshed
+                ActionManager.reloadActionIcons(this);
+            }
+            // Margins depend on both the scale and the look & feel
+            refreshToolBarAndCommandBarScale();
+        });
+    }
+
+    /**
+     * Disables the accessibility shortcuts that the split panes register by default, as some of them conflict with
+     * default mucommander action shortcuts (e.g. F6 and F8). Only the split panes' own bindings are cleared: the
+     * bindings of the components they contain, such as the file tables, are not affected.
+     */
+    private void disableSplitPaneShortcuts() {
+        if (foldersSplitPane != null)
+            foldersSplitPane.disableAccessibilityShortcuts();
+        disableVerticalSplitPaneShortcuts();
+    }
+
+    private void disableVerticalSplitPaneShortcuts() {
+        if (verticalSplitPane != null) {
+            // Do the same as in ProportionalSplitPane#disableAccessibilityShortcuts (foldersSplitPane)
+            InputMap inputMap = verticalSplitPane.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+            inputMap.clear();
+            inputMap.setParent(null);
+        }
+    }
+
     private void init(Future<FolderPanel> leftFolderPanel, Future<FolderPanel> rightFolderPanel, ExecutorService executor) throws ExecutionException, InterruptedException {
+
         // Set the window icon
         setWindowIcon();
         // Register jobs listeners for UI notification purposes
@@ -180,7 +274,7 @@ public class MainFrame implements LocationListener {
             // Add an x=3,y=3 gap around content pane
             @Override
             public Insets getInsets() {
-                return new Insets(0, 3, 3, 3);      // No top inset
+                return UIScaling.scale(new Insets(0, 3, 3, 3));      // No top inset
             }
         };
         // Below the toolbar there is the pane with insets
@@ -206,6 +300,7 @@ public class MainFrame implements LocationListener {
             this.toolbarPanel = ToolbarMoreButton.wrapToolBar(toolbar);
             this.toolbarPanel.setVisible(MuConfigurations.getPreferences().getVariable(MuPreference.TOOLBAR_VISIBLE, MuPreferences.DEFAULT_TOOLBAR_VISIBLE));
             contentPane.add(toolbarPanel, BorderLayout.NORTH);
+            refreshScaleIfStale();
         });
 
         executor.execute(() -> {
@@ -259,11 +354,7 @@ public class MainFrame implements LocationListener {
         };
         verticalSplitPane.setBorder(null);
         verticalSplitPane.setOneTouchExpandable(true);
-        {   // Do the same as in ProportionalSplitPane#disableAccessibilityShortcuts (foldersSplitPane)
-            InputMap inputMap = verticalSplitPane.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
-            inputMap.clear();
-            inputMap.setParent(null);
-        }
+        disableVerticalSplitPaneShortcuts();
         verticalSplitPane.setTopComponent(foldersSplitPane);
         verticalSplitPane.setBottomComponent(null);
 
@@ -291,6 +382,7 @@ public class MainFrame implements LocationListener {
             this.commandBar.setVisible(MuConfigurations.getPreferences().getVariable(MuPreference.COMMAND_BAR_VISIBLE, MuPreferences.DEFAULT_COMMAND_BAR_VISIBLE));
             southPanel.add(commandBar);
             insetsPane.add(southPanel, BorderLayout.SOUTH);
+            refreshScaleIfStale();
         });
 
         // Perform CloseAction when the user asked the window to close
@@ -323,6 +415,7 @@ public class MainFrame implements LocationListener {
                      ConfFileTableTab[] rightTabs, int indexOfRightSelectedTab, FileTableConfiguration rightTableConf) {
         super();    // left to easily debug the performance
         frameInstance = PreloadedJFrame.getJFrame(this);
+        captureScaleAtStart();
         ExecutorService executor = Executors.newFixedThreadPool(4);
         try {
             var leftFolderPanel = executor.submit(() -> new FolderPanel(this, leftTabs, indexOfLeftSelectedTab, leftTableConf));
@@ -360,6 +453,7 @@ public class MainFrame implements LocationListener {
         FileTable leftFileTable = leftFolderPanel.getFileTable();
         FileTable rightFileTable = rightFolderPanel.getFileTable();
 
+        captureScaleAtStart();
         ExecutorService executor = Executors.newFixedThreadPool(4);
         try {
             init(CompletableFuture.completedFuture( // non-async
@@ -869,6 +963,52 @@ public class MainFrame implements LocationListener {
     public void updateFileTablesHeaderRenderer() {
         leftTable.updateHeaderRenderer();
         rightTable.updateHeaderRenderer();
+    }
+
+    /**
+     * Applies the current UI scale again to the toolbar and the command bar, if the window has them, as their
+     * buttons, icons and separators are sized when they are created.
+     */
+    public void refreshToolBarAndCommandBarScale() {
+        if (toolbar != null)
+            toolbar.refreshScale();
+        if (commandBar != null)
+            commandBar.refreshScale();
+    }
+
+    /**
+     * Applies the current UI scale again to the status bar, if the window has one, as its loading indicator, button
+     * icons and spacers are sized when they are created.
+     */
+    public void refreshStatusBarScale() {
+        if (statusBar != null)
+            statusBar.refreshScale();
+    }
+
+    /**
+     * Applies the current UI scale again to the folder panels' own dimensions, e.g. after the UI scale has changed.
+     */
+    public void refreshFolderPanelsScale() {
+        leftFolderPanel.refreshScale();
+        rightFolderPanel.refreshScale();
+    }
+
+    /**
+     * Loads the icons of both drive buttons again at the current UI scale, after the file icon dimension has been
+     * recomputed for it.
+     */
+    public void refreshDriveButtonsIcon() {
+        leftFolderPanel.refreshDriveButtonIcon();
+        rightFolderPanel.refreshDriveButtonIcon();
+    }
+
+    /**
+     * Recalculates the row height of both tables, e.g. after the UI scale - and with it the file icon
+     * dimension - has changed.
+     */
+    public void updateFileTablesRowHeight() {
+        leftTable.setRowHeight();
+        rightTable.setRowHeight();
     }
     
     /**********************************

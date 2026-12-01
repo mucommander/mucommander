@@ -51,6 +51,7 @@ import com.mucommander.ui.quicksearch.QuickSearch;
 import com.mucommander.ui.theme.ColorChangedEvent;
 import com.mucommander.ui.theme.FontChangedEvent;
 import com.mucommander.ui.theme.Theme;
+import com.mucommander.ui.theme.ThemeCache;
 import com.mucommander.ui.theme.ThemeListener;
 import com.mucommander.ui.theme.ThemeManager;
 import org.slf4j.Logger;
@@ -73,6 +74,7 @@ import javax.swing.table.TableColumn;
 import javax.swing.table.TableColumnModel;
 import java.awt.Container;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -194,8 +196,6 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
         var locale = LocaleUtils.forLanguageTag(languageTag);
         tableModel.setFilenameLocale(locale);
 
-        ThemeManager.addCurrentThemeListener(this);
-
         setAutoResizeMode(AUTO_RESIZE_NEXT_COLUMN);
 
         // Stores the mainframe and folderpanel.
@@ -237,6 +237,14 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
 				overlayTable.repaint();
 			}
 		});
+
+        // Listen to theme changes only once what they apply to (e.g. the filename editor and renderer labels)
+        // exists, as they may be fired from another thread while the table is being built. A font change fired
+        // before the registration is missed by the listener, so the current font is reconciled once registered.
+        // The registration and application are ordered atomically with event delivery so a concurrent font event
+        // cannot be overwritten by a stale catch-up; both renderer labels and the editor are reconciled to the
+        // current scaled font.
+        ThemeManager.addCurrentThemeListenerAndApplyFont(this, Theme.FILE_TABLE_FONT, this::applyFileTableFont);
     }
 
     private DefaultOverlayable createOverlayableTable() {
@@ -562,9 +570,15 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
     }
 
     /**
-     * Sets row height based on current cell's font and border, revalidates and repaints this JTable.
+     * Sets row height based on current cell's font, the current file icon dimension and the cell border,
+     * revalidates and repaints this JTable.
+     * <p>
+     * This must be called whenever one of these changes: on a font change ({@link #fontChanged(FontChangedEvent)})
+     * and on icon scale changes ({@link #configurationChanged(ConfigurationEvent)}), as well as when the UI scale
+     * changes and with it the file icon dimension ({@link com.mucommander.ui.main.WindowManager#refreshUIScale()}).
+     * </p>
      */
-    private void setRowHeight() {
+    public void setRowHeight() {
         // JTable.setRowHeight() revalidates and repaints the JTable.
         // Note that it's important here to use the cell editor's font rather than the cell renderer's: if this method is called
         // as a result to a font changed event, we do not know which class' fontChanged event will be called first.
@@ -1847,13 +1861,27 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
      * Receives theme font changes notifications.
      */
     public void fontChanged(FontChangedEvent event) {
-        if(event.getFontId() == Theme.FILE_TABLE_FONT) {
-            // Changes filename editor's font
-            filenameEditor.filenameField.setFont(event.getFont());
+        if(event.getFontId() == Theme.FILE_TABLE_FONT)
+            applyFileTableFont(event.getFont());
+    }
 
-            // Recalculate row height, revalidate and repaint the table
-            setRowHeight();
-        }
+    /**
+     * Applies the given file table font to the filename editor and renderer labels and recalculates the row height accordingly.
+     */
+    private void applyFileTableFont(Font font) {
+        if (font == null)
+            return;
+
+        // Changes filename editor's font
+        filenameEditor.filenameField.setFont(font);
+
+        // Reconcile renderer labels to the same current scaled font; the renderer also listens via ThemeCache,
+        // but this catch-up ensures the labels are not left stale when the table is constructed.
+        if (cellRenderer != null)
+            cellRenderer.setCellLabelsFont(font);
+
+        // Recalculate row height, revalidate and repaint the table
+        setRowHeight();
     }
 
     public FileTableConfiguration getConfiguration() {

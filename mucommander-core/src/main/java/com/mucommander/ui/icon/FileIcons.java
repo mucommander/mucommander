@@ -28,6 +28,7 @@ import com.mucommander.commons.file.FileFactory;
 import com.mucommander.commons.file.icon.FileIconProvider;
 import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.conf.SystemIconsPolicy;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * <code>FileIcons</code> provides several methods to retrieve file icons for a given file:
@@ -61,7 +62,10 @@ public class FileIcons {
     /** Controls if and when system file icons should be used instead of custom icons */
     private static SystemIconsPolicy systemIconsPolicy;
 
-    /** Current icon scale factor */
+    /** User-chosen icon scale factor, independent of the current UI scale */
+    private static float userScaleFactor = DEFAULT_SCALE_FACTOR;
+
+    /** Current icon scale factor: the user-chosen factor multiplied by the UI scale */
     private static float scaleFactor = DEFAULT_SCALE_FACTOR;
 
     /** FileIconProvider instance for custom icons */
@@ -256,7 +260,7 @@ public class FileIcons {
 
 	
     /**
-     * Returns the current icon scale factor, initialized by default to {@link #DEFAULT_SCALE_FACTOR}.
+     * Returns the current icon scale factor: the user-chosen factor multiplied by the current UI scale.
      *
      * @return the current icon scale factor
      */
@@ -265,16 +269,33 @@ public class FileIcons {
     }
 
     /**
-     * Sets the current icon scale factor. The given value must be greater than 0.
+     * Sets the user-chosen icon scale factor. The given value must be greater than 0.
+     * <p>
+     * Only the raw user-chosen factor is stored: the effective factor, which also accounts for the
+     * current UI scale, is recomputed by {@link #refreshIconDimension()} whenever the UI scale changes.
+     * </p>
      *
-     * @param factor the new icon scale factor to use
+     * @param factor the new user-chosen icon scale factor to use
      * @throws IllegalArgumentException if factor is lower or equal to 0
      */
     public static void setScaleFactor(float factor) {
-        if(scaleFactor<=0)
+        if(factor<=0)
             throw new IllegalArgumentException("Scale factor must be greater than 0, ("+factor+")");
 
-        scaleFactor = factor;
+        userScaleFactor = factor;
+        refreshIconDimension();
+    }
+
+    /**
+     * Recomputes the icon dimension from the user-chosen scale factor and the current UI scale.
+     * <p>
+     * This must be called whenever the UI scale changes, e.g. once the look &amp; feel has been
+     * installed or changed, so that file icons use the scale established at that point.
+     * </p>
+     */
+    public static void refreshIconDimension() {
+        // Scale the user-chosen size by the UI scale, so that file icons follow theme fonts and the display scaling
+        scaleFactor = userScaleFactor * UIScaling.getScaleFactor();
         iconDimension = new Dimension((int)(BASE_ICON_DIMENSION *scaleFactor), (int)(BASE_ICON_DIMENSION*scaleFactor));
     }
 

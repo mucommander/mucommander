@@ -17,6 +17,7 @@
 
 package com.mucommander.ui.main.tree;
 
+import java.awt.Dimension;
 import java.util.Arrays;
 
 import javax.swing.Icon;
@@ -57,7 +58,7 @@ public class FilesTreeModel implements TreeModel, CachedDirectoryListener {
     private int cachingNum = 0;
 
     /** icon used to show that a children of a directory are being cached */
-    private SpinningDial spinningIcon = new SpinningDial(16, 16, false);
+    private SpinningDial spinningIcon = createSpinningIcon();
 
     /** filter out the files that appear in the tree view */
     private FileFilter filter;
@@ -237,17 +238,54 @@ public class FilesTreeModel implements TreeModel, CachedDirectoryListener {
         fireTreeStructureChanged(this, path);
     }
 
+    /** Creates a spinning icon with the same dimensions as the file icons, so that tree rows don't shift. */
+    private static SpinningDial createSpinningIcon() {
+        Dimension d = FileIcons.getIconDimension();
+        return new SpinningDial(d.width, d.height, false);
+    }
+
+    /** Recreates the spinning icon if the file icon dimension has changed (e.g. after a scale change). */
+    private void syncSpinningIconSize() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::syncSpinningIconSize);
+            return;
+        }
+        synchronized (this) {
+            Dimension d = FileIcons.getIconDimension();
+            if (spinningIcon.getIconWidth() == d.width && spinningIcon.getIconHeight() == d.height)
+                return;
+            spinningIcon.setAnimated(false);
+            SpinningDial replacement = createSpinningIcon();
+            spinningIcon = replacement;
+            if (cachingNum > 0) {
+                spinningIcon.setAnimated(true);
+            }
+        }
+    }
+
     public void cachingStarted(AbstractFile parent) {
-        cachingNum++;
-        if (cachingNum == 1) {
-            spinningIcon.setAnimated(true);
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(() -> cachingStarted(parent));
+            return;
+        }
+        synchronized (this) {
+            cachingNum++;
+            if (cachingNum == 1) {
+                spinningIcon.setAnimated(true);
+            }
         }
     }
 
     public void cachingEnded(AbstractFile parent) {
-        cachingNum--;
-        if (cachingNum == 0) {
-            spinningIcon.setAnimated(false);
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(() -> cachingEnded(parent));
+            return;
+        }
+        synchronized (this) {
+            cachingNum--;
+            if (cachingNum == 0) {
+                spinningIcon.setAnimated(false);
+            }
         }
         TreePath path = new TreePath(getPathToRoot(parent));
         fireTreeStructureChanged(this, path);
@@ -260,12 +298,13 @@ public class FilesTreeModel implements TreeModel, CachedDirectoryListener {
      *         being cached.
      */
     public Icon getCurrentIcon(AbstractFile file) {
+        syncSpinningIconSize();
         CachedDirectory cached = cache.get(file);
         if (cached != null) {
             if (cached.isReadingChildren()) {
                 return spinningIcon;
             }
-            return cached.getCachedIcon();
+            return cached.getCachedIconForCurrentDimension();
         }
         return spinningIcon;
     }

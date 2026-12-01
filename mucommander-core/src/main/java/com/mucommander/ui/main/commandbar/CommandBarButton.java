@@ -32,6 +32,7 @@ import com.mucommander.ui.action.MuAction;
 import com.mucommander.ui.button.NonFocusableButton;
 import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.main.MainFrame;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * Button that located in command-bar.
@@ -44,6 +45,9 @@ public class CommandBarButton extends NonFocusableButton implements Configuratio
 
 	/** ID of the button's action */
 	private ActionId actionId;
+
+	/** Whether the constructor has completed */
+	private boolean initialized;
 	
 	/** Current icon scale factor */
     // The math.max(1.0f, ...) part is to workaround a bug which cause(d) this value to be set to 0.0 in the configuration file.
@@ -60,20 +64,67 @@ public class CommandBarButton extends NonFocusableButton implements Configuratio
             putClientProperty("JButton.buttonType", "textured");
         }
         else {
-            setMargin(new Insets(3,4,3,4));
+            applyMargin();
         }
-        
+
         this.actionId = actionId;
-        
+
         setButtonAction(actionId, mainFrame);
-        
-        // For Mac OS X whose default minimum width for buttons is enormous
-        setMinimumSize(new Dimension(40, (int) getPreferredSize().getHeight()));
+
+        applyMinimumSize();
+        initialized = true;
         
         // Listen to configuration changes to reload command bar buttons when icon size has changed
         MuConfigurations.addPreferencesListener(this);
 	}
 	
+	/**
+     * Applies the current UI scale again to this button's margin, icon and minimum size, which are calculated when
+     * the button is created. The action's icon must have been reloaded first.
+     */
+	public void refreshScale() {
+        if(!OsFamily.MAC_OS.isCurrent())
+            applyMargin();
+
+        MuAction action = (MuAction) getAction();
+        if(action != null && action.getIcon() != null)
+            setIcon(scaleFactor!=1.0f ? IconManager.getScaledIcon(action.getIcon(), scaleFactor) : action.getIcon());
+
+        applyMinimumSize();
+	}
+
+    /**
+     * Sets the margin, which the look &amp; feel may scale itself or not, so it depends on the look &amp; feel in use.
+     */
+    private void applyMargin() {
+        setMargin(UIScaling.scaleLookAndFeelMargin(new Insets(3,4,3,4)));
+    }
+
+    /**
+     * Sets the minimum size, whose height is the preferred height, which depends on the margin and on the look &amp; feel.
+     */
+    private void applyMinimumSize() {
+        // For Mac OS X whose default minimum width for buttons is enormous
+        setMinimumSize(null);
+        setMinimumSize(new Dimension(UIScaling.scale(40), (int) getPreferredSize().getHeight()));
+    }
+
+    /**
+     * Applies the margin and the minimum size again once the look &amp; feel's UI is installed on this button: they
+     * depend on the look &amp; feel, which has changed.
+     */
+    @Override
+    public void updateUI() {
+        super.updateUI();
+
+        // Also called by the superclass' constructor, before this button is initialized
+        if(initialized) {
+            if(!OsFamily.MAC_OS.isCurrent())
+                applyMargin();
+            applyMinimumSize();
+        }
+    }
+
 	/**
      * Sets the given button's action, custom label showing the accelerator and icon taking into account the scale factor.
      */

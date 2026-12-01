@@ -17,19 +17,26 @@
 
 package com.mucommander.ui.main;
 
+import com.mucommander.core.desktop.DesktopManager;
 import com.mucommander.Application;
 import com.mucommander.commons.conf.ConfigurationEvent;
 import com.mucommander.commons.conf.ConfigurationListener;
 import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.commons.runtime.OsVersion;
+import com.mucommander.commons.util.ui.dialog.DialogToolkit;
 import com.mucommander.conf.MuConfigurations;
 import com.mucommander.conf.MuPreference;
 import com.mucommander.conf.MuPreferences;
 import com.mucommander.extension.ExtensionManager;
 import com.mucommander.preload.PreloadedJFrame;
+import com.mucommander.ui.action.ActionManager;
 import com.mucommander.ui.laf.AquaDarkMode;
+import com.mucommander.ui.icon.FileIcons;
 import com.mucommander.ui.main.commandbar.CommandBar;
 import com.mucommander.ui.main.frame.MainFrameBuilder;
+import com.mucommander.ui.theme.Theme;
+import com.mucommander.ui.theme.ThemeManager;
+import com.mucommander.ui.theme.UIScaling;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -43,6 +50,7 @@ import java.awt.event.WindowEvent;
 import java.awt.event.WindowListener;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.Vector;
@@ -74,6 +82,24 @@ public class WindowManager implements WindowListener, ConfigurationListener {
     private volatile boolean additionalLafsLoaded;
 
     private static final WindowManager instance = new WindowManager();
+
+    /** UI scale factor that the sizes of the cached action icons, toolbars and command bars were last calculated for */
+    private float lastAppliedUIScale = Float.NaN;
+
+    /** Number of times a change of the effective UI scale has been applied, see {@link #getScaleGeneration()} */
+    private static volatile int scaleGeneration;
+
+    /**
+     * Number of times a change of the look &amp; feel, or a reinstallation of its UI defaults, has been applied, see
+     * {@link #getLookAndFeelGeneration()}
+     */
+    private static volatile int lookAndFeelGeneration;
+
+    /** Class name of the look &amp; feel that the margins of the toolbar and command bar were last calculated for */
+    private String lastAppliedLookAndFeel;
+
+    /** Name of the {@link UIManager} property that changes when the look &amp; feel is (re)installed */
+    private static final String LOOK_AND_FEEL_PROPERTY = "lookAndFeel";
 
     // - Initialization ---------------------------------------------------------
     // --------------------------------------------------------------------------
@@ -121,6 +147,24 @@ public class WindowManager implements WindowListener, ConfigurationListener {
 
         // Applies to the look&feel that is in use, including the default one that was not switched to above
         AquaDarkMode.install();
+
+        updateUIScale();
+
+        // FlatLaf reloads the look & feel automatically when the system font or DPI changes (e.g.
+        // when the desktop scaling is changed at runtime). That path reinstalls the look & feel's
+        // defaults and fires a "lookAndFeel" property change with the same old and new value on
+        // the EDT, without going through #setLookAndFeel, so the scaling-dependent state must be
+        // refreshed here as well.
+        UIManager.addPropertyChangeListener(event -> {
+            if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName())
+                    && event.getOldValue() == event.getNewValue())
+                runOnEventDispatchThread(() -> {
+                    // FlatLaf updates the UI of the windows itself, which misses frames that are being built: the
+                    // look & feel class is the same, so this must be recorded explicitly for them to catch up
+                    lookAndFeelGeneration++;
+                    updateUIScale();
+                });
+        });
 
         MuConfigurations.addPreferencesListener(this);
 
@@ -229,6 +273,13 @@ public class WindowManager implements WindowListener, ConfigurationListener {
         // Adds the new MainFrame to the vector
         instance.mainFrames.addAll(newMainFrames);
 
+        // The UI scale may have changed while the frames were built, when global refreshes did not reach them yet
+        newMainFrames.forEach(MainFrame::refreshScaleIfStale);
+        // File-table row heights depend on the current icon dimension, which may have changed after the
+        // frame captured its scale generation. Recompute on the EDT using the current dimension even when
+        // the captured generation matches, without relying on scaleGeneration alone.
+        newMainFrames.forEach(frame -> SwingUtilities.invokeLater(frame::updateFileTablesRowHeight));
+
         // Set new window's title. Window titles show window number only if there is more than one window.
         // So if a second window was just created, we update first window's title so that it shows window number (#1).
         instance.mainFrames.forEach(MainFrame::updateWindowTitle);
@@ -289,6 +340,10 @@ public class WindowManager implements WindowListener, ConfigurationListener {
      * the appearance changed.
      */
     public static void refreshWindowsUI() {
+        // Frames that are being built are not reached by this update, which they detect through this count when they
+        // are registered. The look & feel class may be the same (e.g. the Aqua dark mode was toggled), so the count is
+        // increased here rather than only when the class changes.
+        lookAndFeelGeneration++;
         WindowManager windowManager = instance;
         if (windowManager != null) {
             windowManager.mainFrames.forEach(MainFrame::updateFileTablesHeaderRenderer);
@@ -330,6 +385,7 @@ public class WindowManager implements WindowListener, ConfigurationListener {
             var currentLaF = UIManager.getLookAndFeel();
             try {
                 if (currentLaF == null || !appearanceLookAndFeel.equals(currentLaF.getClass().getName())) {
+                    UIScaling.resetLookAndFeelFontScaling();
                     UIManager.setLookAndFeel(appearanceLookAndFeel);
                 }
             } catch (UnsupportedLookAndFeelException e) {
@@ -353,10 +409,117 @@ public class WindowManager implements WindowListener, ConfigurationListener {
             // Must precede the update of the components, which pick up the UI delegates installed here
             AquaDarkMode.install();
 
+            // The scaled fonts must be in the defaults before the windows pick them up
+            updateUIScale();
+
             refreshWindowsUI();
+
+            mainFrames.forEach(MainFrame::updateFileTablesHeaderRenderer);
+            mainFrames.forEach(e -> {
+                SwingUtilities.updateComponentTreeUI(e.getJFrame());
+            });
         } catch(Throwable e) {
             LOGGER.debug("Exception caught", e);
         }
+    }
+
+    private static String getLookAndFeelClassName() {
+        LookAndFeel lookAndFeel = UIManager.getLookAndFeel();
+        return lookAndFeel == null ? null : lookAndFeel.getClass().getName();
+    }
+
+    /**
+     * Runs the given task on the event dispatch thread, immediately if already on it.
+     */
+    private static void runOnEventDispatchThread(Runnable runnable) {
+        if (SwingUtilities.isEventDispatchThread())
+            runnable.run();
+        else
+            SwingUtilities.invokeLater(runnable);
+    }
+
+    /**
+     * Applies the current UI scale factor to the look &amp; feel fonts (for look &amp; feels that do not
+     * scale them themselves, such as Metal) and to dialogs, whose size constraints and insets are
+     * expressed in unscaled pixels.
+     */
+    private void updateUIScale() {
+        // Desktop settings (e.g. DPI) may have changed: make sure the scale factor is recomputed, not served from a cache
+        DesktopManager.getDesktopAdapter().refreshDesktopScaleFactor();
+        UIScaling.scaleLookAndFeelFonts();
+        // Icons, toolbar separators and icon padding are sized when they are created, so they are only up to date for
+        // the UI scale in effect at that time: reload them if the effective scale has changed since
+        float effectiveScale = UIScaling.getScaleFactor();
+        boolean scaleChanged = effectiveScale != lastAppliedUIScale;
+        // Margins also depend on the look & feel, which scales custom margins itself or not: the toolbar and the
+        // command bar are refreshed when it changes too, even if the effective scale is the same
+        String lookAndFeel = getLookAndFeelClassName();
+        boolean lookAndFeelChanged = !Objects.equals(lookAndFeel, lastAppliedLookAndFeel);
+        if (scaleChanged) {
+            lastAppliedUIScale = effectiveScale;
+            scaleGeneration++;
+            // The icons have to be reloaded before the buttons that use them are refreshed
+            ActionManager.reloadActionIcons();
+            // The gap and divider of the folder panels are sized when they are created
+            mainFrames.forEach(MainFrame::refreshFolderPanelsScale);
+            // The status bar's loading indicator is sized when it is created too
+            mainFrames.forEach(MainFrame::refreshStatusBarScale);
+        }
+        if (scaleChanged || lookAndFeelChanged) {
+            lastAppliedLookAndFeel = lookAndFeel;
+            if (lookAndFeelChanged)
+                lookAndFeelGeneration++;
+            mainFrames.forEach(MainFrame::refreshToolBarAndCommandBarScale);
+        }
+        // The UI scale factor may change without a theme font event being fired (e.g. when the look
+        // & feel changes while the theme explicitly sets a font), so refresh the cached fonts and
+        // notify their listeners explicitly. The file table, status bar, text editor, location
+        // bar and terminal all cache the theme font they were last notified of, so each of them must be refreshed.
+        ThemeManager.refreshCurrentFont(Theme.FILE_TABLE_FONT);
+        ThemeManager.refreshCurrentFont(Theme.STATUS_BAR_FONT);
+        ThemeManager.refreshCurrentFont(Theme.EDITOR_FONT);
+        ThemeManager.refreshCurrentFont(Theme.LOCATION_BAR_FONT);
+        ThemeManager.refreshCurrentFont(Theme.TERMINAL_FONT);
+        // The user-chosen icon scale is stored raw in FileIcons; recompute the effective icon dimension
+        // so that file icons use the UI scale established after the look & feel has been installed.
+        FileIcons.refreshIconDimension();
+        // The drive buttons' icons are loaded at the file icon dimension, which is up to date only now: they are
+        // reloaded here rather than with the folder panels' dimensions above
+        if (scaleChanged)
+            mainFrames.forEach(MainFrame::refreshDriveButtonsIcon);
+        // File tables derive their row height from the icon dimension, so tables that already exist must
+        // recalculate it, consistently with the TABLE_ICON_SCALE and FILE_TABLE_FONT update paths.
+        mainFrames.forEach(MainFrame::updateFileTablesRowHeight);
+        // Register a supplier rather than copying the current value: the scale factor may change
+        // at runtime (e.g. FlatLaf recomputes its user scale factor on look & feel and font
+        // changes), and dialogs opened afterwards must use the current one.
+        DialogToolkit.setScaleFactorSupplier(UIScaling::getScaleFactor);
+    }
+
+    /**
+     * Returns how many times a change of the effective UI scale has been applied. Unlike the scale itself, it tells
+     * whether the scale changed in between two points in time even if it is the same at both.
+     */
+    public static int getScaleGeneration() {
+        return scaleGeneration;
+    }
+
+    /**
+     * Returns how many times a change of the look &amp; feel, or a reinstallation of its UI defaults that updated the UI
+     * of the windows, has been applied, which tells whether it changed between two points in time even if it is the
+     * same at both. A look &amp; feel change refreshes the margins of the toolbar
+     * and command bar, and the UI of the windows, but not what depends on the scale only.
+     */
+    public static int getLookAndFeelGeneration() {
+        return lookAndFeelGeneration;
+    }
+
+    /**
+     * Re-applies the current UI scale after the look &amp; feel has been set outside of this class
+     * (e.g. the default look &amp; feel installed on first boot).
+     */
+    public static void refreshUIScale() {
+        instance.updateUIScale();
     }
 
 

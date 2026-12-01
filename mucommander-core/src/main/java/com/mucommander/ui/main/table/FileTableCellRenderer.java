@@ -109,7 +109,7 @@ public class FileTableCellRenderer implements TableCellRenderer, ThemeListener {
     /**
      * Sets CellLabels' font to the current one.
      */
-    private void setCellLabelsFont(Font newFont) {
+    void setCellLabelsFont(Font newFont) {
         // Set custom font
         for(Column c : Column.values()) {
             // No need to set extension label's font as this label renders only icons and no text

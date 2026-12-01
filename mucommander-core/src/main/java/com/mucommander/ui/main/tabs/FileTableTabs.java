@@ -17,6 +17,9 @@
 
 package com.mucommander.ui.main.tabs;
 
+import java.awt.Component;
+import java.awt.Container;
+
 import com.mucommander.commons.file.AbstractFile;
 import com.mucommander.commons.file.FileURL;
 import com.mucommander.ui.event.LocationEvent;
@@ -174,6 +177,22 @@ public class FileTableTabs extends HideableTabbedPane<FileTableTab> implements L
 	 * Other Actions
 	 ****************/
 	
+	/**
+	 * Applies the current UI scale again to the headers of the tabs, which are sized when they are created.
+	 */
+	public void refreshScale() {
+		refreshHeadersScale(this);
+	}
+
+	private static void refreshHeadersScale(Container container) {
+		for (Component component : container.getComponents()) {
+			if (component instanceof FileTableTabHeader)
+				((FileTableTabHeader) component).refreshScale();
+			else if (component instanceof Container)
+				refreshHeadersScale((Container) component);
+		}
+	}
+
 	public void close(FileTableTabHeader fileTableTabHeader) {
 		removeTab(fileTableTabHeader);
 	}

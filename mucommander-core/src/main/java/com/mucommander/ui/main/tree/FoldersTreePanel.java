@@ -206,6 +206,13 @@ public class FoldersTreePanel implements TreeSelectionListener,
             model.setFilenameLocale(sort);
             updateSelectedFolder();
             break;
+        case MuPreferences.TABLE_ICON_SCALE:
+            // Folder icons change size, so the row heights cached by the tree are stale
+            if (SwingUtilities.isEventDispatchThread())
+                invalidateRowLayout();
+            else
+                SwingUtilities.invokeLater(this::invalidateRowLayout);
+            break;
         case MuPreferences.SHOW_HIDDEN_FILES:
         case MuPreferences.SHOW_DS_STORE_FILES:
         case MuPreferences.SHOW_SYSTEM_FOLDERS:
@@ -215,6 +222,23 @@ public class FoldersTreePanel implements TreeSelectionListener,
                 model.refresh(path);
             }
         }
+    }
+
+    /**
+     * Invalidates the row layout cached by the tree (e.g. after the file icon size changed), so that the rows are
+     * measured again using the renderer's current preferred size.
+     * <p>
+     * Changing the row height makes the tree's layout cache drop the sizes it holds. This is done rather than firing
+     * a structure change, which would also make the tree forget the expanded state of the folders: it would be lost
+     * for the folders that are expanded beneath a collapsed one, and which are expected to be expanded again when the
+     * collapsed folder is opened. The selection and the directory cache are left untouched as well: cached icons are
+     * resized on demand when they are rendered.
+     * </p>
+     */
+    private void invalidateRowLayout() {
+        int rowHeight = tree.getRowHeight();
+        tree.setRowHeight(rowHeight + 1);
+        tree.setRowHeight(rowHeight);
     }
 
     /**

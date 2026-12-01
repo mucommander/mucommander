@@ -22,6 +22,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.util.Hashtable;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -69,6 +70,9 @@ import com.mucommander.ui.main.MainFrame;
  * @author Maxence Bernard
  */
 public abstract class MuAction extends AbstractAction {
+
+    /** Loads the icon of this action again at the current UI scale, null if it cannot be loaded again */
+    private volatile Supplier<ImageIcon> iconReloader;
     protected final Logger LOGGER = LoggerFactory.getLogger(getClass());
 
     /** The MainFrame associated with this MuAction */
@@ -182,7 +186,37 @@ public abstract class MuAction extends AbstractAction {
      * @param icon the new image icon for this action, replacing the previous one (if any)
      */
     public void setIcon(ImageIcon icon) {
+        iconReloader = null;
         putValue(Action.SMALL_ICON, icon);
+    }
+
+    /**
+     * Sets the icon for this action, along with the means to load it again.
+     * <p>
+     * Icons are loaded at the UI scale in effect at that time, so they have to be loaded again when that scale
+     * changes, see {@link #reloadIcon()}.
+     * </p>
+     *
+     * @param icon the new image icon for this action, replacing the previous one (if any)
+     * @param reloader loads the icon from its resource, at the current UI scale
+     */
+    public void setIcon(ImageIcon icon, Supplier<ImageIcon> reloader) {
+        putValue(Action.SMALL_ICON, icon);
+        iconReloader = reloader;
+    }
+
+    /**
+     * Loads this action's icon again from its resource, at the current UI scale. Does nothing if the icon was not set
+     * with the means to load it again, see {@link #setIcon(ImageIcon, Supplier)}.
+     */
+    public void reloadIcon() {
+        Supplier<ImageIcon> reloader = iconReloader;
+        if (reloader == null)
+            return;
+
+        ImageIcon icon = reloader.get();
+        if (icon != null)
+            putValue(Action.SMALL_ICON, icon);
     }
 
 

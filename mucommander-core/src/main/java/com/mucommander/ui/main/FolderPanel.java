@@ -61,6 +61,7 @@ import com.mucommander.ui.action.impl.FocusPreviousAction;
 import com.mucommander.ui.dnd.FileDragSourceListener;
 import com.mucommander.ui.dnd.FileDropTransferHandler;
 import com.mucommander.ui.event.LocationManager;
+import com.mucommander.ui.icon.FileIcons;
 import com.mucommander.ui.main.quicklist.BookmarksQL;
 import com.mucommander.ui.main.quicklist.ParentFoldersQL;
 import com.mucommander.ui.main.quicklist.RecentExecutedFilesQL;
@@ -76,6 +77,7 @@ import com.mucommander.ui.main.tree.FoldersTreePanel;
 import com.mucommander.ui.quicklist.QuickList;
 import com.mucommander.ui.quicklist.QuickListContainer;
 import com.mucommander.ui.tabs.ActiveTabListener;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * Folder pane that contains the table that displays the contents of the current directory and allows navigation, the
@@ -99,7 +101,8 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
         it calls actionPerformed() each time an item is highlighted with the arrow (UP/DOWN) keys,
         so there is no way to tell if it's the final selection (ENTER) or not.
     */
-    private DrivePopupButton driveButton;
+    /** Created on a background thread, hence volatile */
+    private volatile DrivePopupButton driveButton;
     private LocationTextField locationTextField;
     private FileTable fileTable;
     private FileTableTabs tabs;
@@ -112,6 +115,15 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
 
     /** Is directory tree visible */
     private boolean treeVisible = false;
+
+    /** Panel holding the drive button and the location bar, and the location bar, once created */
+    private volatile JPanel locationPanel;
+    private volatile LocationBar locationBar;
+
+    /** Space between the drive button and the location bar, before scaling */
+    private static final int LOCATION_BAR_GAP = 4;
+    /** Width of the folders tree divider when the tree is visible, before scaling */
+    private static final int TREE_DIVIDER_SIZE = 5;
 
     /** Saved width of a directory tree (when it's not visible) */ 
     private int oldTreeWidth = 150;
@@ -141,6 +153,7 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
         panel.setBorder(null);
 
         JPanel locationPanel = PreloadedJFrame.getJPanel(new GridBagLayout());
+        this.locationPanel = locationPanel;
 
         panel.add(locationPanel, BorderLayout.NORTH);
 
@@ -159,12 +172,13 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
             // alternate between the text field and a breadcrumb view (Ctrl key).
             this.locationTextField = new LocationTextField(this);
             LocationBar locationBar = new LocationBar(this, locationTextField);
+            this.locationBar = locationBar;
 
             // Give location field all the remaining space until the PoupupsButton
             c.weightx = 1;
             c.gridx = 1;
             // Add some space between drive button and location combo box (none by default)
-            c.insets = new Insets(0, 4, 0, 0);
+            c.insets = UIScaling.scale(new Insets(0, LOCATION_BAR_GAP, 0, 0));
             locationPanel.add(locationBar, c);
             disableCtrlFocusTraversalKeys(locationTextField);
             registerCycleThruFolderPanelAction(locationTextField);
@@ -471,6 +485,39 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
     /**
      * Returns true if a directory tree is visible.
      */
+    /**
+     * Applies the current UI scale again to the dimensions that are set when the panel is created: the gap
+     * between the drive button and the location bar, and the width of the folders tree divider (which stays
+     * hidden while the tree is).
+     * Must be called on the event dispatch thread.
+     */
+    public void refreshScale() {
+        JPanel locationPanel = this.locationPanel;
+        LocationBar locationBar = this.locationBar;
+        if (locationPanel != null && locationBar != null
+                && locationPanel.getLayout() instanceof GridBagLayout) {
+            GridBagLayout layout = (GridBagLayout) locationPanel.getLayout();
+            GridBagConstraints c = layout.getConstraints(locationBar);
+            c.insets = UIScaling.scale(new Insets(0, LOCATION_BAR_GAP, 0, 0));
+            layout.setConstraints(locationBar, c);
+            locationPanel.revalidate();
+        }
+        treeSplitPane.setDividerSize(treeVisible ? UIScaling.scale(TREE_DIVIDER_SIZE) : 0);
+        if (tabs != null)
+            tabs.refreshScale();
+    }
+
+    /**
+     * Loads the drive button's icon again at the current UI scale, if the button has been created. Must be called
+     * after the file icon dimension has been recomputed for that scale ({@link FileIcons#refreshIconDimension()}),
+     * and on the event dispatch thread.
+     */
+    public void refreshDriveButtonIcon() {
+        DrivePopupButton driveButton = this.driveButton;
+        if (driveButton != null)
+            driveButton.refreshIcon();
+    }
+
     public boolean isTreeVisible() {
         return treeVisible;
     }
@@ -522,7 +569,7 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
 	        foldersTreePanel.setVisible(treeVisible);
 	        // hide completely divider if a tree isn't visible
 	        treeSplitPane.setDividerLocation(treeVisible ? oldTreeWidth : 0);
-	        treeSplitPane.setDividerSize(treeVisible ? 5 : 0);
+	        treeSplitPane.setDividerSize(treeVisible ? UIScaling.scale(TREE_DIVIDER_SIZE) : 0);
 	        if (treeVisible) {
 	            foldersTreePanel.requestFocus();
 	        }

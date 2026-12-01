@@ -49,7 +49,7 @@ public class InternalViewAction extends AbstractViewerAction {
 
         ImageIcon icon;
         if((icon = getStandardIcon(ViewAction.class)) != null)
-            setIcon(icon);
+            setIcon(icon, () -> getStandardIcon(ViewAction.class));
     }
 
 

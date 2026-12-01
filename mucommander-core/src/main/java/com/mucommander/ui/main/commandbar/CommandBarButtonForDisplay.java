@@ -23,6 +23,7 @@ import com.mucommander.ui.action.ActionId;
 import com.mucommander.ui.action.ActionProperties;
 import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.main.MainFrame;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * CommandBarButton that used for display purpose only
@@ -31,17 +32,28 @@ import com.mucommander.ui.main.MainFrame;
  */
 public class CommandBarButtonForDisplay extends CommandBarButton {
 	
-	/** The preferred size of display button */
+	/** Unscaled preferred size of display button */
 	public static final Dimension PREFERRED_SIZE = new Dimension(130, 30);
-	
+
+	/**
+	 * Returns the preferred size of display buttons, scaled to the current UI scale.
+	 * <p>
+	 * The size is computed on each call rather than kept in a static field, so that buttons and
+	 * layout calculations use the UI scale in effect when they are created.
+	 * </p>
+	 */
+	public static Dimension getScaledPreferredSize() {
+		return UIScaling.scale(PREFERRED_SIZE);
+	}
+
 	public static CommandBarButtonForDisplay create(ActionId actionId) {
 		return actionId == null ? null : new CommandBarButtonForDisplay(actionId);
 	}
-	
+
 	private CommandBarButtonForDisplay(ActionId actionId) {
 		super(actionId, null);
 		setEnabled(true);
-		setPreferredSize(PREFERRED_SIZE);
+		setPreferredSize(getScaledPreferredSize());
 	}
 	
 	@Override

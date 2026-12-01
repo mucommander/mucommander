@@ -1124,9 +1124,16 @@ public class ThemeData {
      * @param  color value to which the color should be set.
      * @return       <code>true</code> if the call actually changed the data, <code>false</code> otherwise.
      */
-    public synchronized boolean setColor(int id, Color color) {
-        boolean buffer = isColorDifferent(id, color);
-        colors[id] = color;
+    public boolean setColor(int id, Color color) {
+        final boolean buffer;
+        synchronized (this) {
+            buffer = isColorDifferent(id, color);
+            colors[id] = color;
+        }
+
+        // Do not dispatch default-color events while holding this theme's monitor: listeners may
+        // read the theme and then notify ThemeManager, whose lock order is manager -> listeners.
+        // Releasing the monitor first avoids a lock-order inversion with theme editing.
         switch(id) {
         case FILE_TABLE_SELECTED_SECONDARY_BACKGROUND_COLOR:
         case FILE_TABLE_SELECTED_OUTLINE_COLOR:

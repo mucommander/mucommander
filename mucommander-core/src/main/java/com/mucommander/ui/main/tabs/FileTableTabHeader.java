@@ -29,10 +29,12 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.border.Border;
 import javax.swing.plaf.basic.BasicButtonUI;
 
 import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.main.FolderPanel;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
 * This panel is the header of the presented tabs under Java 1.6 and above.
@@ -44,13 +46,19 @@ public class FileTableTabHeader extends JPanel implements ActionListener {
 	
 	private FolderPanel folderPanel;
 	
-	private JLabel lockedIcon;
+	private LockedIcon lockedIcon;
+
+	private JLabel label;
+
+	private CloseButton closeButton;
 
 	private static final String CLOSE_ICON_NAME = "close.png";
     private static final String CLOSE_ROLLOVER_ICON_NAME = "close_rollover.png";
+    /** Unscaled size of the close button, scaled by the current UI scale when a button is created */
     private static final int CLOSE_ICON_SIZE = 12;
-    
+
     public static final String LOCKED_ICON_NAME = "lock.png";
+    /** Unscaled size of the locked tab icon, scaled by the current UI scale when an icon is created */
     public static final int LOCKED_ICON_SIZE = 12;
 
     FileTableTabHeader(FolderPanel folderPanel, boolean closable, FileTableTab tab) {
@@ -72,18 +80,17 @@ public class FileTableTabHeader extends JPanel implements ActionListener {
         add(lockedIcon, gbc);
         
         // Label
-        JLabel label = new JLabel();
-        Font font = new JLabel().getFont();
-        label.setFont(font.deriveFont(font.getStyle(), font.getSize()-2));
+        label = new JLabel();
+        label.setFont(createLabelFont());
         // Add extra space between the label and the button
-        label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 5));
+        label.setBorder(createLabelBorder());
         gbc.weightx = 1;
         gbc.gridx = 1;
         add(label, gbc);
 
         if (closable && !tab.isLocked()) {
         	// Close tab button
-        	JButton closeButton = new CloseButton();
+        	closeButton = new CloseButton();
         	closeButton.addActionListener(this);
         	gbc.weightx = 1;    // required otherwise extra width may be redistributed around the button
         	gbc.gridx = 2;
@@ -93,6 +100,35 @@ public class FileTableTabHeader extends JPanel implements ActionListener {
         setText(tab.getDisplayableTitle());
         
         lockedIcon.setVisible(tab.isLocked());
+    }
+
+    /**
+     * Returns the font of the label: the look &amp; feel's current default label font, slightly smaller. It is
+     * derived from the default rather than from the label's font, so that it follows the scaling of the defaults.
+     */
+    private static Font createLabelFont() {
+        Font font = new JLabel().getFont();
+        return font.deriveFont(font.getStyle(), font.getSize()-2);
+    }
+
+    /** Returns the border that adds extra space between the label and the button, at the current UI scale */
+    private static Border createLabelBorder() {
+        return BorderFactory.createEmptyBorder(0, 0, 0, UIScaling.scale(5));
+    }
+
+    /**
+     * Applies the current UI scale again to this header's components, which are sized when they are created: the
+     * close button, the locked tab icon and the label's font and padding.
+     */
+    void refreshScale() {
+        // The label's font is not a UI resource, so it is not replaced when the look & feel's fonts are rescaled
+        label.setFont(createLabelFont());
+        label.setBorder(createLabelBorder());
+        if (closeButton != null)
+            closeButton.refreshScale();
+        lockedIcon.refreshScale();
+        revalidate();
+        repaint();
     }
 
     private void setText(String text) {
@@ -122,7 +158,6 @@ public class FileTableTabHeader extends JPanel implements ActionListener {
     private class CloseButton extends JButton {
     	 
         public CloseButton() {
-            setPreferredSize(new Dimension(CLOSE_ICON_SIZE, CLOSE_ICON_SIZE));
             //Make the button looks the same for all Laf's
             setUI(new BasicButtonUI());
             //Make it transparent
@@ -130,9 +165,16 @@ public class FileTableTabHeader extends JPanel implements ActionListener {
             //No need to be focusable
             setFocusable(false);
             setBorderPainted(false);
-            setIcon(IconManager.getIcon(IconManager.COMMON_ICON_SET, CLOSE_ICON_NAME));
             //Making nice rollover effect
             setRolloverEnabled(true);
+            refreshScale();
+        }
+
+        /** Sizes the button and loads its icons at the current UI scale */
+        void refreshScale() {
+            int size = UIScaling.scale(CLOSE_ICON_SIZE);
+            setPreferredSize(new Dimension(size, size));
+            setIcon(IconManager.getIcon(IconManager.COMMON_ICON_SET, CLOSE_ICON_NAME));
             setRolloverIcon(IconManager.getIcon(IconManager.COMMON_ICON_SET, CLOSE_ROLLOVER_ICON_NAME));
         }
 
@@ -152,10 +194,16 @@ public class FileTableTabHeader extends JPanel implements ActionListener {
     private class LockedIcon extends JLabel {
    	 
         public LockedIcon() {
-        	super(IconManager.getIcon(IconManager.COMMON_ICON_SET, LOCKED_ICON_NAME));
-            setPreferredSize(new Dimension(LOCKED_ICON_SIZE, LOCKED_ICON_SIZE));
             //No need to be focusable
             setFocusable(false);
+            refreshScale();
+        }
+
+        /** Sizes the icon and loads it at the current UI scale */
+        void refreshScale() {
+            setIcon(IconManager.getIcon(IconManager.COMMON_ICON_SET, LOCKED_ICON_NAME));
+            int size = UIScaling.scale(LOCKED_ICON_SIZE);
+            setPreferredSize(new Dimension(size, size));
         }
 
         // Remove default insets
