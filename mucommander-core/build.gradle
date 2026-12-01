@@ -23,7 +23,7 @@ ext {
 repositories {
     mavenCentral()
     maven {
-        url "https://packages.jetbrains.team/maven/p/ij/intellij-dependencies"
+        url = "https://packages.jetbrains.team/maven/p/ij/intellij-dependencies"
     }
 }
 // Exclude module-info.java from resources to prevent it from being compiled with main sources

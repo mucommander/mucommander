@@ -26,7 +26,7 @@ dependencies {
     implementation 'com.github.mwiede:jsch:0.2.10'
 
     testImplementation 'org.testng:testng:7.11.0'
-    testImplementation files(project(':mucommander-commons-file').sourceSets.test.output)
+    testImplementation files(rootProject.project(':mucommander-commons-file').sourceSets.test.output)
 }
 
 jar {

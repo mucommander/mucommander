@@ -26,7 +26,7 @@ dependencies {
     implementation 'org.ovirt.engine.api:sdk:4.6.0'
 
     testImplementation 'org.testng:testng:7.11.0'
-    testImplementation files(project(':mucommander-commons-file').sourceSets.test.output)
+    testImplementation files(rootProject.project(':mucommander-commons-file').sourceSets.test.output)
 }
 
 // JPMS module - configuration in module-info.java
