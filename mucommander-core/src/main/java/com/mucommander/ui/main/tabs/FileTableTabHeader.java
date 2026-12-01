@@ -33,6 +33,7 @@ import javax.swing.plaf.basic.BasicButtonUI;
 
 import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.main.FolderPanel;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
 * This panel is the header of the presented tabs under Java 1.6 and above.
@@ -48,10 +49,10 @@ public class FileTableTabHeader extends JPanel implements ActionListener {
 
 	private static final String CLOSE_ICON_NAME = "close.png";
     private static final String CLOSE_ROLLOVER_ICON_NAME = "close_rollover.png";
-    private static final int CLOSE_ICON_SIZE = 12;
-    
+    private static final int CLOSE_ICON_SIZE = UIScaling.scale(12);
+
     public static final String LOCKED_ICON_NAME = "lock.png";
-    public static final int LOCKED_ICON_SIZE = 12;
+    public static final int LOCKED_ICON_SIZE = UIScaling.scale(12);
 
     FileTableTabHeader(FolderPanel folderPanel, boolean closable, FileTableTab tab) {
         super(new GridBagLayout());
@@ -76,7 +77,7 @@ public class FileTableTabHeader extends JPanel implements ActionListener {
         Font font = new JLabel().getFont();
         label.setFont(font.deriveFont(font.getStyle(), font.getSize()-2));
         // Add extra space between the label and the button
-        label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 5));
+        label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, UIScaling.scale(5)));
         gbc.weightx = 1;
         gbc.gridx = 1;
         add(label, gbc);

@@ -91,7 +91,8 @@ public class FocusDialog extends JDialog implements WindowListener {
         setLocationRelativeTo(locationRelativeComp);
 
         JPanel contentPane = (JPanel)getContentPane();
-        contentPane.setBorder(new EmptyBorder(6, 8, 6, 8));
+        contentPane.setBorder(new EmptyBorder(DialogToolkit.scale(6), DialogToolkit.scale(8),
+                DialogToolkit.scale(6), DialogToolkit.scale(8)));
         setResizable(true);
 
         // Important: dispose (release resources) window on close, default is HIDE_ON_CLOSE
@@ -183,10 +184,12 @@ public class FocusDialog extends JDialog implements WindowListener {
     public void pack()  {
         super.pack();
         if(maximumDimension!=null)
-            DialogToolkit.fitToMaxDimension(this, maximumDimension);
+            DialogToolkit.fitToMaxDimension(this, DialogToolkit.scale(maximumDimension));
         else
             DialogToolkit.fitToScreen(this);
 
+        // Minimum dimensions are not scaled: they are lower bounds that scaled content already exceeds,
+        // and scaling them would leave dialogs with too much empty space.
         if(minimumDimension!=null)
             DialogToolkit.fitToMinDimension(this, minimumDimension);
     }

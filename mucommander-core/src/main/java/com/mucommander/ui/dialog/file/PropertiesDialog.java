@@ -54,6 +54,7 @@ import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.icon.SpinningDial;
 import com.mucommander.ui.main.MainFrame;
 import com.mucommander.ui.text.FileLabel;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * This dialog shows properties of a file or a group of files : number of files, file kind,
@@ -79,7 +80,7 @@ public class PropertiesDialog extends FocusDialog implements Runnable, ActionLis
     private final static int REFRESH_RATE = 500;
 
     /** Dimension of the large file icon displayed on left side of the dialog */
-    private final static Dimension ICON_DIMENSION = new Dimension(64, 64);
+    private final static Dimension ICON_DIMENSION = UIScaling.scale(new Dimension(64, 64));
 
 	
     public PropertiesDialog(MainFrame mainFrame, FileSet files) {
@@ -106,7 +107,7 @@ public class PropertiesDialog extends FocusDialog implements Runnable, ActionLis
 
         JLabel iconLabel = new JLabel(icon);
         iconLabel.setVerticalAlignment(JLabel.TOP);
-        iconLabel.setBorder(new EmptyBorder(0, 0, 0, 8));
+        iconLabel.setBorder(new EmptyBorder(0, 0, 0, UIScaling.scale(8)));
 
         fileDetailsPanel.add(iconLabel, BorderLayout.WEST);
 

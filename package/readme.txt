@@ -39,6 +39,7 @@ New features:
 - Support creating password-protected zip files, encrypted with AES-256.
 
 Improvements:
+- The user interface is now scaled by the operating system scale facor on Linux with native look and feels.
 - Terminal: Font and color updates now apply instantly.
 - Support zip64 files (zip files larger than 4gb).
 - Entering a non-browsable file path into the location bar now selects the file in its parent folder instead of triggering a download.

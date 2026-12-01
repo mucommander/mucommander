@@ -57,7 +57,7 @@ public class FilesTreeModel implements TreeModel, CachedDirectoryListener {
     private int cachingNum = 0;
 
     /** icon used to show that a children of a directory are being cached */
-    private SpinningDial spinningIcon = new SpinningDial(16, 16, false);
+    private SpinningDial spinningIcon = new SpinningDial(false);
 
     /** filter out the files that appear in the tree view */
     private FileFilter filter;

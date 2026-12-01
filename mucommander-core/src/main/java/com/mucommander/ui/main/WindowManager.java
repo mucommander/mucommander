@@ -22,6 +22,7 @@ import com.mucommander.commons.conf.ConfigurationEvent;
 import com.mucommander.commons.conf.ConfigurationListener;
 import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.commons.runtime.OsVersion;
+import com.mucommander.commons.util.ui.dialog.DialogToolkit;
 import com.mucommander.conf.MuConfigurations;
 import com.mucommander.conf.MuPreference;
 import com.mucommander.conf.MuPreferences;
@@ -29,6 +30,7 @@ import com.mucommander.extension.ExtensionManager;
 import com.mucommander.preload.PreloadedJFrame;
 import com.mucommander.ui.main.commandbar.CommandBar;
 import com.mucommander.ui.main.frame.MainFrameBuilder;
+import com.mucommander.ui.theme.UIScaling;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -115,7 +117,9 @@ public class WindowManager implements WindowListener, ConfigurationListener {
 
         if(lnfName == null)
             LOGGER.debug("Could load look'n feel from preferences");
-        
+
+        updateUIScale();
+
         MuConfigurations.addPreferencesListener(this);
 
         if (!additionalLafsLoaded) {    // defer loading other LAFs
@@ -282,6 +286,7 @@ public class WindowManager implements WindowListener, ConfigurationListener {
             var currentLaF = UIManager.getLookAndFeel();
             try {
                 if (currentLaF == null || !lnfName.equals(currentLaF.getClass().getName())) {
+                    UIScaling.resetLookAndFeelFontScaling();
                     UIManager.setLookAndFeel(lnfName);
                 }
             } catch (UnsupportedLookAndFeelException e) {
@@ -302,6 +307,8 @@ public class WindowManager implements WindowListener, ConfigurationListener {
             // Restores the contextual ClassLoader.
             currentThread.setContextClassLoader(oldLoader);
 
+            updateUIScale();
+
             mainFrames.forEach(MainFrame::updateFileTablesHeaderRenderer);
             mainFrames.forEach(e -> {
                 SwingUtilities.updateComponentTreeUI(e.getJFrame());
@@ -309,6 +316,30 @@ public class WindowManager implements WindowListener, ConfigurationListener {
         } catch(Throwable e) {
             LOGGER.debug("Exception caught", e);
         }
+    }
+
+    private static String getLookAndFeelClassName() {
+        LookAndFeel lookAndFeel = UIManager.getLookAndFeel();
+        return lookAndFeel == null ? null : lookAndFeel.getClass().getName();
+    }
+
+    /**
+     * Applies the current UI scale factor to the look &amp; feel fonts (for look &amp; feels that do not
+     * scale them themselves, such as Metal) and to dialogs, whose size constraints and insets are
+     * expressed in unscaled pixels.
+     */
+    private static void updateUIScale() {
+        float scaleFactor = UIScaling.getScaleFactor();
+        UIScaling.scaleLookAndFeelFonts();
+        DialogToolkit.setScaleFactor(scaleFactor);
+    }
+
+    /**
+     * Re-applies the current UI scale after the look &amp; feel has been set outside of this class
+     * (e.g. the default look &amp; feel installed on first boot).
+     */
+    public static void refreshUIScale() {
+        updateUIScale();
     }
 
 

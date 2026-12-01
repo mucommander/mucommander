@@ -17,11 +17,10 @@
 
 package com.mucommander.ui.theme;
 
+import javax.swing.UIManager;
 import java.awt.Font;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
-
-import javax.swing.UIManager;
 
 /**
  * {@link DefaultFont} implementation that maps to a system value.
@@ -94,7 +93,7 @@ public class SystemDefaultFont extends DefaultFont implements PropertyChangeList
     public void propertyChange(PropertyChangeEvent evt) {
         String name;
 
-        // Monitors changes to both the global look & feel and the target property and react to them if necessary. 
+        // Monitors changes to both the global look & feel and the target property and react to them if necessary.
         name = evt.getPropertyName().toLowerCase();
         if(name.equals("lookandfeel") || name.equalsIgnoreCase(property)) {
             Font oldFont;

@@ -28,6 +28,7 @@ import com.mucommander.commons.file.FileFactory;
 import com.mucommander.commons.file.icon.FileIconProvider;
 import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.conf.SystemIconsPolicy;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * <code>FileIcons</code> provides several methods to retrieve file icons for a given file:
@@ -271,10 +272,12 @@ public class FileIcons {
      * @throws IllegalArgumentException if factor is lower or equal to 0
      */
     public static void setScaleFactor(float factor) {
-        if(scaleFactor<=0)
+        if(factor<=0)
             throw new IllegalArgumentException("Scale factor must be greater than 0, ("+factor+")");
 
-        scaleFactor = factor;
+        // Scale the user-chosen size by the UI scale, so that file icons follow theme fonts and the display scaling
+        float uiScaleFactor = UIScaling.getScaleFactor();
+        scaleFactor = factor * uiScaleFactor;
         iconDimension = new Dimension((int)(BASE_ICON_DIMENSION *scaleFactor), (int)(BASE_ICON_DIMENSION*scaleFactor));
     }
 

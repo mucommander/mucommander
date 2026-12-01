@@ -81,6 +81,7 @@ import com.mucommander.ui.theme.FontChangedEvent;
 import com.mucommander.ui.theme.Theme;
 import com.mucommander.ui.theme.ThemeCache;
 import com.mucommander.ui.theme.ThemeListener;
+import com.mucommander.ui.theme.UIScaling;
 
 
 /**
@@ -94,7 +95,7 @@ public class ShortcutsTable extends PrefTable implements KeyListener, ListSelect
     /**
      * Base width and height of icons for a scale factor of 1
      */
-    private final static int BASE_ICON_DIMENSION = 16;
+    private final static int BASE_ICON_DIMENSION = UIScaling.scale(16);
 
     /**
      * Transparent icon used to align non-locked themes with the others.

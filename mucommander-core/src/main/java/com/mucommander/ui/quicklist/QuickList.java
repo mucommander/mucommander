@@ -31,6 +31,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.border.LineBorder;
 
 import com.mucommander.ui.quicklist.item.QuickListHeaderItem;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * This abstract class contains some common features to all file table's popups:
@@ -43,7 +44,7 @@ import com.mucommander.ui.quicklist.item.QuickListHeaderItem;
  */
 
 public abstract class QuickList extends JPopupMenu implements FocusListener {
-	private static final int PADDING = 2;
+	private static final int PADDING = UIScaling.scale(2);
 	protected QuickListHeaderItem headerMenuItem;
 	private java.util.List<Component> items = new Vector<Component>();
 	private QuickListContainer container;
@@ -126,12 +127,12 @@ public abstract class QuickList extends JPopupMenu implements FocusListener {
 		
 		@Override
         public Insets getBorderInsets(Component c) {
-			return new Insets(1,1,1,1);
+			return UIScaling.scale(new Insets(1, 1, 1, 1));
 		}
-		
+
 		@Override
         public Insets getBorderInsets(Component c, Insets i) {
-			return new Insets(1,1,1,1);
+			return UIScaling.scale(new Insets(1, 1, 1, 1));
 		}
 	}	
 }

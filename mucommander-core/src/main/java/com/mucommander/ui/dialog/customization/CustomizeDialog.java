@@ -20,6 +20,7 @@ package com.mucommander.ui.dialog.customization;
 import com.mucommander.commons.util.ui.dialog.FocusDialog;
 import com.mucommander.commons.util.ui.layout.XBoxPanel;
 import com.mucommander.translator.Translator;
+import com.mucommander.ui.theme.UIScaling;
 
 import javax.swing.JButton;
 import javax.swing.JPanel;
@@ -39,7 +40,7 @@ import java.awt.event.ActionListener;
  */
 public abstract class CustomizeDialog extends FocusDialog implements ActionListener {
 	
-	public static final Dimension PREFERRED_SIZE = new Dimension(700, 500);
+	public static final Dimension PREFERRED_SIZE = UIScaling.scale(new Dimension(700, 500));
 	
 	/** Apply button. */
     private JButton     applyButton;
