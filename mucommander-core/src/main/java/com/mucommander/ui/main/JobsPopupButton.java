@@ -27,6 +27,7 @@ import com.mucommander.job.JobListener;
 import com.mucommander.job.JobsManager;
 import com.mucommander.ui.button.PopupButton;
 import com.mucommander.ui.icon.IconManager;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * JobsPopupButton is a button that allows to interact with {@link FileJob}s that are running in the background.
@@ -58,7 +59,7 @@ class JobsPopupButton extends PopupButton implements JobListener {
 
     @Override
     public Insets getInsets() {
-        return new Insets(2, 2, 2, 2);
+        return UIScaling.scale(new Insets(2, 2, 2, 2));
     }
 
     @Override

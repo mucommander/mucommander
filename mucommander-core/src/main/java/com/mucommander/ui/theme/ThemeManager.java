@@ -910,7 +910,27 @@ public class ThemeManager {
         triggerThemeChange(oldTheme, currentTheme);
     }
 
-    public synchronized static Font getCurrentFont(int id) {return currentTheme.getFont(id);}
+    /**
+     * Returns the current value of the specified theme font, scaled by the UI scale factor so that
+     * it follows the display and look &amp; feel scaling.
+     */
+    public synchronized static Font getCurrentFont(int id) {return UIScaling.scale(currentTheme.getFont(id));}
+
+    /**
+     * Notifies the current theme's listeners of the current value of the specified font, scaled by
+     * the current UI scale factor.
+     * <p>
+     * A change of the UI scale factor (e.g. when the look &amp; feel is changed) does not
+     * necessarily fire theme font change events, so components caching a scaled theme font, such
+     * as {@link ThemeCache}, must be refreshed explicitly through this method.
+     * </p>
+     *
+     * @param id identifier of the font to refresh.
+     */
+    public synchronized static void refreshCurrentFont(int id) {
+        if(currentTheme != null)
+            triggerFontEvent(new FontChangedEvent(currentTheme, id, currentTheme.getFont(id)));
+    }
 
     public synchronized static Color getCurrentColor(int id) {return currentTheme.getColor(id);}
 
@@ -1050,9 +1070,11 @@ public class ThemeManager {
      * @see         #triggerThemeChange(Theme,Theme)
      */
     private static void triggerFontEvent(FontChangedEvent event) {
+        // Listeners expect the same scaled font that getCurrentFont would return
+        FontChangedEvent scaledEvent = new FontChangedEvent(event.getSource(), event.getFontId(), UIScaling.scale(event.getFont()));
         synchronized (listeners) {
             for(ThemeListener listener : listeners.keySet())
-                listener.fontChanged(event);
+                listener.fontChanged(scaledEvent);
         }
     }
 

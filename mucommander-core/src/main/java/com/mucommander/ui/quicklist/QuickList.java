@@ -31,6 +31,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.border.LineBorder;
 
 import com.mucommander.ui.quicklist.item.QuickListHeaderItem;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * This abstract class contains some common features to all file table's popups:
@@ -43,7 +44,7 @@ import com.mucommander.ui.quicklist.item.QuickListHeaderItem;
  */
 
 public abstract class QuickList extends JPopupMenu implements FocusListener {
-	private static final int PADDING = 2;
+	private static final int PADDING = UIScaling.scale(2);
 	protected QuickListHeaderItem headerMenuItem;
 	private java.util.List<Component> items = new Vector<Component>();
 	private QuickListContainer container;
@@ -95,15 +96,18 @@ public abstract class QuickList extends JPopupMenu implements FocusListener {
 	
 	@Override
     public Dimension getPreferredSize() {
-		double width = PADDING, height = PADDING;
+		// Start from the border's actual top and bottom insets rather than PADDING: the insets are
+		// scaled independently and need not equal the (class-load-time) PADDING value.
+		Insets insets = getInsets();
+		double width = PADDING, height = insets.top + insets.bottom;
 
 		for (Component item : items) {
 			width = Math.max(width, item.getPreferredSize().getWidth());
 			height += item.getPreferredSize().getHeight();
 		}
-		
+
 		return new Dimension((int) Math.ceil(
-				Math.max(container == null ? 0 : container.getWidth() / 2, width * 1.05))
+				Math.max(container == null ? 0 : container.getWidth() / 2, width * 1.05) + insets.left + insets.right)
 				, (int) Math.ceil(height));
 	}
 	
@@ -126,12 +130,12 @@ public abstract class QuickList extends JPopupMenu implements FocusListener {
 		
 		@Override
         public Insets getBorderInsets(Component c) {
-			return new Insets(1,1,1,1);
+			return UIScaling.scale(new Insets(1, 1, 1, 1));
 		}
-		
+
 		@Override
         public Insets getBorderInsets(Component c, Insets i) {
-			return new Insets(1,1,1,1);
+			return UIScaling.scale(new Insets(1, 1, 1, 1));
 		}
 	}	
 }

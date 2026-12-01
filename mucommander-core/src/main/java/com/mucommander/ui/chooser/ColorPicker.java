@@ -159,7 +159,10 @@ public class ColorPicker extends JButton implements ActionListener, AWTEventList
         g.drawImage(cursorIcon.getImage(), 0, 0, null);
         g.drawImage(iconMaskBi, 0, 0, null);
 
-        setCustomCursor(Toolkit.getDefaultToolkit().createCustomCursor(iconBi, new Point(0,15), getClass().getName()));
+        // The hotspot is the eyedropper's tip, at the bottom-left corner of the icon. It must follow
+        // the icon's scaling (the icon is scaled by the UI scale factor), otherwise the tip and the
+        // pointer would be offset from each other on HiDPI displays.
+        setCustomCursor(Toolkit.getDefaultToolkit().createCustomCursor(iconBi, new Point(0, iconHeight-1), getClass().getName()));
     }
 
     private void setCustomCursor(Cursor cursor) {

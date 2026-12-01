@@ -17,6 +17,8 @@
 
 package com.mucommander.desktop.linux.gnome;
 
+import java.awt.Toolkit;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -46,6 +48,9 @@ abstract class GnomeDesktopAdapter extends DefaultDesktopAdapter {
 
     /** Multi-click interval, cached to avoid polling the value every time {@link #getMultiClickInterval()} is called */
     private int multiClickInterval;
+
+    /** Scale factor derived from GNOME's DPI configuration, -1 until computed */
+    private volatile float desktopScaleFactor = -1;
 
     @Override
     public abstract boolean isAvailable();
@@ -110,5 +115,28 @@ abstract class GnomeDesktopAdapter extends DefaultDesktopAdapter {
     @Override
     public TrashProvider getTrash() {
         return new GnomeTrashProvider();
+    }
+
+    /**
+     * Returns the scale factor derived from GNOME's {@code Xft.dpi} setting, relative to 96 DPI.
+     */
+    @Override
+    public float getDesktopScaleFactor() {
+        float scaleFactor = desktopScaleFactor;
+        if (scaleFactor < 0) {
+            scaleFactor = computeDesktopScaleFactor();
+            desktopScaleFactor = scaleFactor;
+        }
+        return scaleFactor;
+    }
+
+    private static float computeDesktopScaleFactor() {
+        Object xftDpi = Toolkit.getDefaultToolkit().getDesktopProperty("gnome.Xft/DPI");
+        if (xftDpi instanceof Integer) {
+            int dpi = ((Integer) xftDpi) / 1024;
+            if (dpi > 96)
+                return dpi / 96f;
+        }
+        return 1f;
     }
 }

@@ -89,6 +89,13 @@ public class CommandBarDialog extends CustomizeDialog {
 	
 	/** Modifier text field length  */
 	private static final int MODIFIER_FIELD_MAX_LENGTH = 6;
+
+	/**
+	 * Size of the display buttons, scaled to the current UI scale when this dialog was constructed.
+	 * Initialized in {@link #createCustomizationPanel()}, which the superclass constructor invokes
+	 * before this class's field initializers run.
+	 */
+	private Dimension buttonSize;
 	
 	/** The default color of button's border */
 	private static final Color JBUTTON_BACKGROUND_COLOR = UIManager.getColor("button.background");
@@ -139,7 +146,11 @@ public class CommandBarDialog extends CustomizeDialog {
 	@Override
     protected JPanel createCustomizationPanel() {
 		JPanel panel = new JPanel(new BorderLayout());
-		
+
+		// Compute the display buttons' size for this dialog, using the current UI scale. All layout
+		// calculations below (wrap-list width, drop position, filler) reuse this same size.
+		buttonSize = CommandBarButtonForDisplay.getScaledPreferredSize();
+
 		commandBarAvailableButtons   = new AlteredVector<JButton>();
 		commandBarButtons            = new AlteredVector<JButton>();
 		commandBarAlternateButtons   = new AlteredVector<JButton>();
@@ -301,7 +312,7 @@ public class CommandBarDialog extends CustomizeDialog {
 		}
 		else {
 			index = commandBarButtonsList.locationToIndex(dropLocation);
-			index += dropLocation.x > commandBarButtonsList.indexToLocation(index).x + CommandBarButtonForDisplay.PREFERRED_SIZE.width/2 ? 1 : 0;
+			index += dropLocation.x > commandBarButtonsList.indexToLocation(index).x + buttonSize.width/2 ? 1 : 0;
 			commandBarButtons.add(index, button);
 			commandBarAlternateButtons.add(index, null);
 		}
@@ -394,7 +405,7 @@ public class CommandBarDialog extends CustomizeDialog {
 	            insertInOrder(commandBarAvailableButtons, CommandBarButtonForDisplay.create(actionId));
 	    }
 
-		commandBarAvailableButtonsList = new DynamicHorizontalWrapList<JButton>(commandBarAvailableButtons, CommandBarButtonForDisplay.PREFERRED_SIZE.width, 6);
+		commandBarAvailableButtonsList = new DynamicHorizontalWrapList<JButton>(commandBarAvailableButtons, buttonSize.width, 6);
 		
 		commandBarAvailableButtonsList.setCellRenderer(new AvailableButtonCellListRenderer());
 		commandBarAvailableButtonsList.setDragEnabled(true);
@@ -565,7 +576,7 @@ public class CommandBarDialog extends CustomizeDialog {
 	
 	private static Filler createBoxFiller() {
 		Box.Filler filler = (Filler) Box.createHorizontalGlue();
-		filler.setPreferredSize(CommandBarButtonForDisplay.PREFERRED_SIZE);		
+		filler.setPreferredSize(CommandBarButtonForDisplay.getScaledPreferredSize());
 		return filler;
 	}
 	

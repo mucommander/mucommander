@@ -30,6 +30,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
 
 import com.mucommander.ui.icon.IconManager;
+import com.mucommander.ui.theme.UIScaling;
 
 
 /**
@@ -50,7 +51,7 @@ public class FileTableHeaderRenderer extends DefaultTableCellRenderer {
         // Icon should be on the right
         setHorizontalTextPosition(LEFT);
         // Increase gap size between text and icon (defaut is 4 pixels)
-        setIconTextGap(6);
+        setIconTextGap(UIScaling.scale(6));
         // Note: the label is left-aligned by default
         setHorizontalAlignment(JLabel.CENTER);
     }

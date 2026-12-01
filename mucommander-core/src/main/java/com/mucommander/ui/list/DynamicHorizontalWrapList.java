@@ -67,7 +67,9 @@ public class DynamicHorizontalWrapList<E> extends DynamicList<E> {
 			if (lastParentWidth != parentWidth) {
 				lastParentWidth = parentWidth;
 
-				int itemsPerRow = parentWidth / itemWidth;
+				// The viewport can be narrower than an item, in which case a single item is still
+				// displayed per row - the count must not be zero as it is used as a divisor below.
+				int itemsPerRow = Math.max(1, parentWidth / itemWidth);
 				setFixedCellWidth(itemWidth + ((parentWidth - itemWidth * itemsPerRow)/ itemsPerRow));
 				setVisibleRowCount(getComponentCount() / itemsPerRow);
 			}

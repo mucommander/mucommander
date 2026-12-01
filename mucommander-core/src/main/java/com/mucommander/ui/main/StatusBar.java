@@ -66,6 +66,7 @@ import com.mucommander.ui.theme.FontChangedEvent;
 import com.mucommander.ui.theme.Theme;
 import com.mucommander.ui.theme.ThemeListener;
 import com.mucommander.ui.theme.ThemeManager;
+import com.mucommander.ui.theme.UIScaling;
 
 
 /**
@@ -186,7 +187,7 @@ public class StatusBar extends JPanel {
         jobsButton.setPopupMenuLocation(SwingConstants.TOP);
 
         eastPanel.add(jobsButton);
-        eastPanel.add(Box.createRigidArea(new Dimension(2, 0)));
+        eastPanel.add(Box.createRigidArea(UIScaling.scale(new Dimension(2, 0))));
 
         // Add a button for interacting with the trash, only if the current platform has a trash implementation
         if (DesktopManager.getTrash() != null) {
@@ -194,7 +195,7 @@ public class StatusBar extends JPanel {
             trashButton.setPopupMenuLocation(SwingConstants.TOP);
 
             eastPanel.add(trashButton);
-            eastPanel.add(Box.createRigidArea(new Dimension(2, 0)));
+            eastPanel.add(Box.createRigidArea(UIScaling.scale(new Dimension(2, 0))));
         }
 
         volumeSpaceLabel = new VolumeSpaceLabel();
@@ -623,7 +624,7 @@ public class StatusBar extends JPanel {
         @Override
         public Dimension getPreferredSize() {
             Dimension d = super.getPreferredSize();
-            return new Dimension(d.width+4, d.height+2);
+            return new Dimension(d.width + UIScaling.scale(4), d.height + UIScaling.scale(2));
         }
 
         /**

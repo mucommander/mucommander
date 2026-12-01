@@ -22,6 +22,7 @@ import java.awt.Component;
 import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.Frame;
+import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowEvent;
@@ -42,6 +43,7 @@ import org.slf4j.LoggerFactory;
 
 import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.commons.util.ui.helper.FocusRequester;
+import com.mucommander.commons.util.ui.helper.ScreenServices;
 
 
 /**
@@ -91,7 +93,8 @@ public class FocusDialog extends JDialog implements WindowListener {
         setLocationRelativeTo(locationRelativeComp);
 
         JPanel contentPane = (JPanel)getContentPane();
-        contentPane.setBorder(new EmptyBorder(6, 8, 6, 8));
+        contentPane.setBorder(new EmptyBorder(DialogToolkit.scale(6), DialogToolkit.scale(8),
+                DialogToolkit.scale(6), DialogToolkit.scale(8)));
         setResizable(true);
 
         // Important: dispose (release resources) window on close, default is HIDE_ON_CLOSE
@@ -182,13 +185,22 @@ public class FocusDialog extends JDialog implements WindowListener {
     @Override
     public void pack()  {
         super.pack();
+        // Apply the maximum dimensions (if any) first. This only shrinks the dialog, so a maximum
+        // that already fits the screen is left unchanged, while a maximum that exceeds the screen
+        // (e.g. an unbounded height) still cannot push the dialog off-screen.
         if(maximumDimension!=null)
-            DialogToolkit.fitToMaxDimension(this, maximumDimension);
-        else
-            DialogToolkit.fitToScreen(this);
+            DialogToolkit.fitToMaxDimension(this, DialogToolkit.scale(maximumDimension));
 
+        // Minimum dimensions are not scaled: they are lower bounds that scaled content already exceeds,
+        // and scaling them would leave dialogs with too much empty space.
         if(minimumDimension!=null)
             DialogToolkit.fitToMinDimension(this, minimumDimension);
+
+        // Constrain to the screen last: callers may have scaled the minimum dimensions, and a scaled
+        // minimum width can exceed the usable screen area (e.g. on a small HiDPI display). In that
+        // case the screen constraint has to win, otherwise the dialog would be displayed off-screen.
+        // When the minimum fits, this leaves the dialog's size unchanged.
+        DialogToolkit.fitToScreen(this);
     }
 
     /**
@@ -200,9 +212,19 @@ public class FocusDialog extends JDialog implements WindowListener {
         if (locationRelativeComp == null) {
             DialogToolkit.centerOnScreen(this);
         } else {
-            setLocation(
-                    locationRelativeComp.getX() + (locationRelativeComp.getWidth() - getWidth()) / 2,
-                    locationRelativeComp.getY() + (locationRelativeComp.getHeight() - getHeight()) / 2);
+            int x = locationRelativeComp.getX() + (locationRelativeComp.getWidth() - getWidth()) / 2;
+            int y = locationRelativeComp.getY() + (locationRelativeComp.getHeight() - getHeight()) / 2;
+
+            // Clamp the location to the usable area of the parent's screen: when the dialog is larger
+            // than its parent, or the parent is close to an edge of the screen, centering it on the
+            // parent would otherwise place (part of) the dialog off-screen. Dialogs that fit keep
+            // their centered location.
+            Rectangle screenBounds = ScreenServices.getFullScreenBounds(
+                    DialogToolkit.getWindowForComponent(locationRelativeComp));
+            x = Math.max(screenBounds.x, Math.min(x, screenBounds.x + screenBounds.width - getWidth()));
+            y = Math.max(screenBounds.y, Math.min(y, screenBounds.y + screenBounds.height - getHeight()));
+
+            setLocation(x, y);
         }
         setVisible(true);
     }

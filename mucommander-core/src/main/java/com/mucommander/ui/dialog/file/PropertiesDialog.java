@@ -54,6 +54,7 @@ import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.icon.SpinningDial;
 import com.mucommander.ui.main.MainFrame;
 import com.mucommander.ui.text.FileLabel;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * This dialog shows properties of a file or a group of files : number of files, file kind,
@@ -78,7 +79,7 @@ public class PropertiesDialog extends FocusDialog implements Runnable, ActionLis
     /** How often should progress information be refreshed (in ms) */
     private final static int REFRESH_RATE = 500;
 
-    /** Dimension of the large file icon displayed on left side of the dialog */
+    /** Unscaled dimension of the large file icon displayed on left side of the dialog */
     private final static Dimension ICON_DIMENSION = new Dimension(64, 64);
 
 	
@@ -96,17 +97,18 @@ public class PropertiesDialog extends FocusDialog implements Runnable, ActionLis
         Icon icon;
         boolean isSingleFile = files.size()==1;
         AbstractFile singleFile = isSingleFile?files.elementAt(0):null;
+        Dimension iconDimension = UIScaling.scale(ICON_DIMENSION);
         if(isSingleFile) {
-            icon = FileIcons.getFileIcon(singleFile, ICON_DIMENSION);
+            icon = FileIcons.getFileIcon(singleFile, iconDimension);
         }
         else {
             ImageIcon imageIcon = IconManager.getIcon(IconManager.COMMON_ICON_SET, "many_files.png");
-            icon = IconManager.getScaledIcon(imageIcon, (float)ICON_DIMENSION.getWidth()/imageIcon.getIconWidth());
+            icon = IconManager.getScaledIcon(imageIcon, (float)iconDimension.getWidth()/imageIcon.getIconWidth());
         }
 
         JLabel iconLabel = new JLabel(icon);
         iconLabel.setVerticalAlignment(JLabel.TOP);
-        iconLabel.setBorder(new EmptyBorder(0, 0, 0, 8));
+        iconLabel.setBorder(new EmptyBorder(0, 0, 0, UIScaling.scale(8)));
 
         fileDetailsPanel.add(iconLabel, BorderLayout.WEST);
 

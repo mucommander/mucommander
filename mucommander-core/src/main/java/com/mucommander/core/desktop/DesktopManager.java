@@ -146,7 +146,7 @@ public final class DesktopManager {
     /** All known desktops. */
     private static Vector<DesktopAdapter>                desktops;
     /** Current desktop. */
-    private static DesktopAdapter                        desktop;
+    private static volatile DesktopAdapter               desktop;
     /** Object used to create instances of {@link AbstractTrash}. */
     private static TrashProvider                         trashProvider;
     /** Default action shortcuts, never null (see {@link DefaultDesktopAdapter#getActionShortcuts()} */
@@ -242,6 +242,19 @@ public final class DesktopManager {
     private static void checkInit() {
         if(desktop == null)
             desktop = new DefaultDesktopAdapter();
+    }
+
+    /**
+     * Returns the desktop adapter currently in use.
+     * <p>
+     * If desktop management has not been initialized yet, a {@link DefaultDesktopAdapter} is returned.
+     * </p>
+     *
+     * @return the desktop adapter currently in use, never <code>null</code>
+     */
+    public static DesktopAdapter getDesktopAdapter() {
+        checkInit();
+        return desktop;
     }
 
 
