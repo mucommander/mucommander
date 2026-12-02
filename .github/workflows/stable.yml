@@ -15,11 +15,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'adopt'
+
+      - uses: gradle/actions/setup-gradle@v3
+
       - name : Get version
         id: mucommander_version
         run: |
-          echo "FULL_VERSION=$(${{github.workspace}}/gradlew -q printFullVersionName)" >> $GITHUB_OUTPUT
-          echo "VERSION=$(${{github.workspace}}/gradlew -q printVersionName)" >> $GITHUB_OUTPUT
+          FULL_VERSION=$(${{github.workspace}}/gradlew -q printFullVersionName)
+          VERSION=$(${{github.workspace}}/gradlew -q printVersionName)
+          echo "FULL_VERSION=$FULL_VERSION" >> $GITHUB_OUTPUT
+          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
 
       - name: Get short SHA
         id: git_sha

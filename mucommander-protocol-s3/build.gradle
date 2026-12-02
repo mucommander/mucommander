@@ -17,7 +17,7 @@
  
 repositories {
     maven {
-        url 'https://repository.jboss.org/maven2/'
+        url = 'https://repository.jboss.org/maven2/'
     }
     mavenCentral()
 }
@@ -41,11 +41,20 @@ dependencies {
 
     testImplementation 'org.testng:testng:7.11.0'
     testImplementation project(':mucommander-commons-file')
-    testImplementation files(project(':mucommander-commons-file').sourceSets.test.output)
+    testImplementation files(rootProject.project(':mucommander-commons-file').sourceSets.test.output)
 }
 
 jar {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+test {
+    useTestNG()
+    // S3FileTest runs against a live S3 server (see S3FileTest.TEMP_FOLDER_PROPERTY)
+    exclude '**/S3FileTest.class'
+    testLogging {
+        events "passed", "skipped", "failed"
+    }
 }
 
 // Note: S3 protocol uses jets3t library which is a non-modular library
@@ -81,4 +90,8 @@ task compileModuleInfo(type: JavaCompile) {
 
 classes {
     dependsOn compileModuleInfo
+}
+
+test {
+    useTestNG()
 }
