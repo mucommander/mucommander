@@ -52,7 +52,7 @@ dependencies {
     api project(':mucommander-commons-conf')
     api project(':mucommander-commons-file')
 
-    implementation 'com.formdev:flatlaf:2.6'
+    implementation 'com.formdev:flatlaf:3.8'
     implementation 'org.apache.commons:commons-collections4:4.4'
     implementation 'org.slf4j:slf4j-api:1.7.36'
     compileOnly project(':mucommander-commons-file')
@@ -72,7 +72,7 @@ dependencies {
     compileOnly project(':jetbrains-jediterm')
 
 
-    compileOnly 'com.formdev:flatlaf:2.2'
+    compileOnly 'com.formdev:flatlaf:3.8'
     compileOnly 'org.violetlib:vaqua:10'
 
     // JediTerm deps: if you change any version below, remember to change it also in jetbrains-jediterm

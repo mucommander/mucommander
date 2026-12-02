@@ -261,7 +261,7 @@ compileJava {
 
 dependencies {
     comprise 'com.beust:jcommander:1.82'
-    comprise 'com.formdev:flatlaf:2.6'
+    comprise 'com.formdev:flatlaf:3.8'
     comprise 'org.violetlib:vaqua:10'
     comprise project(':jetbrains-jediterm')
 
