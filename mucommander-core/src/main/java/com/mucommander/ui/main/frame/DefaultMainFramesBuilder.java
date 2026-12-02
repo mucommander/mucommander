@@ -57,15 +57,17 @@ public class DefaultMainFramesBuilder extends MainFrameBuilder {
             return;
         }
 
-        int percentage = snapshot.getIntegerVariable(
-                MuSnapshot.getTerminalDividerPercentage(index));
+        int dividerLocation = snapshot.getIntegerVariable(
+                MuSnapshot.getTerminalDividerLocation(index));
+        boolean maximized = snapshot.getBooleanVariable(
+                MuSnapshot.getTerminalMaximized(index));
 
         mainFrame.getJFrame().addWindowListener(new WindowAdapter() {
             @Override
             public void windowOpened(WindowEvent event) {
                 mainFrame.getJFrame().removeWindowListener(this);
                 SwingUtilities.invokeLater(
-                        () -> mainFrame.restoreTerminalLayout(percentage));
+                        () -> mainFrame.restoreTerminalLayout(dividerLocation, maximized));
             }
         });
     }

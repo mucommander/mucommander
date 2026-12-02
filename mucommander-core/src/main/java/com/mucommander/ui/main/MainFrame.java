@@ -593,12 +593,16 @@ public class MainFrame implements LocationListener {
         return terminalIntegration.isTerminalVisible();
     }
 
-    public int getTerminalDividerPercentage() {
-        return terminalIntegration.getTerminalDividerPercentage();
+    public boolean isTerminalMaximized() {
+        return terminalIntegration.isTerminalMaximized();
     }
 
-    public void restoreTerminalLayout(int dividerPercentage) {
-        terminalIntegration.restoreTerminalLayout(dividerPercentage);
+    public int getTerminalDividerLocation() {
+        return terminalIntegration.getTerminalDividerLocation();
+    }
+
+    public void restoreTerminalLayout(int dividerLocation, boolean maximized) {
+        terminalIntegration.restoreTerminalLayout(dividerLocation, maximized);
     }
 
 

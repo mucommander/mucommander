@@ -115,8 +115,10 @@ public class MuSnapshot {
     /** Single panel view toggle state */
     public static final String  SINGLE_PANEL_VIEW_TOGGLE_STATE     = "single_panel_view";
 
-    private static final String TERMINAL_VISIBLE = "terminal_visible";
-    private static final String TERMINAL_DIVIDER_PERCENTAGE = "terminal_divider_percentage";
+    private static final String TERMINAL_SECTION = "terminal";
+    private static final String TERMINAL_VISIBLE = "visible";
+    private static final String TERMINAL_MAXIMIZED = "maximized";
+    private static final String TERMINAL_DIVIDER_LOCATION = "divider_location";
 
 
     // - Panels variables ----------------------------------------------------
@@ -272,12 +274,20 @@ public class MuSnapshot {
         return getWindowPropertiesSection(window) + "." + SINGLE_PANEL_VIEW_TOGGLE_STATE;
     }
 
-    public static String getTerminalVisible(int window) {
-        return getWindowPropertiesSection(window) + "." + TERMINAL_VISIBLE;
+    private static String getTerminalSection(int window) {
+        return getWindowSection(window) + "." + TERMINAL_SECTION;
     }
 
-    public static String getTerminalDividerPercentage(int window) {
-        return getWindowPropertiesSection(window) + "." + TERMINAL_DIVIDER_PERCENTAGE;
+    public static String getTerminalVisible(int window) {
+        return getTerminalSection(window) + "." + TERMINAL_VISIBLE;
+    }
+
+    public static String getTerminalMaximized(int window) {
+        return getTerminalSection(window) + "." + TERMINAL_MAXIMIZED;
+    }
+
+    public static String getTerminalDividerLocation(int window) {
+        return getTerminalSection(window) + "." + TERMINAL_DIVIDER_LOCATION;
     }
 
 
@@ -738,8 +748,10 @@ public class MuSnapshot {
 
         configuration.setVariable(getTerminalVisible(index),
                 currentMainFrame.isTerminalVisible());
-        configuration.setVariable(getTerminalDividerPercentage(index),
-                currentMainFrame.getTerminalDividerPercentage());
+        configuration.setVariable(getTerminalMaximized(index),
+                currentMainFrame.isTerminalMaximized());
+        configuration.setVariable(getTerminalDividerLocation(index),
+                currentMainFrame.getTerminalDividerLocation());
 
     }
     
