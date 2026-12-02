@@ -79,6 +79,8 @@ public class TerminalIntegration implements ThemeListener {
 
     private String cwd; // keep it as String or as MonitoredFile maybe?
     private boolean terminalMaximized; // is terminal maximized?
+    // Visibility for persistence is independent of the F12 toggle state.
+    private boolean terminalVisible;
     private int lastMinDividerLocation; // last vertical split pane divider location when minimized
     private int lastMaxDividerLocation; // last vertical split pane divider location when maximised
 
@@ -171,9 +173,51 @@ public class TerminalIntegration implements ThemeListener {
         this.terminalMaximized = terminalMaximized;
     }
 
-    private boolean isTerminalMaximized() {
+    public boolean isTerminalMaximized() {
         return terminalMaximized;
     }
+
+    public boolean isTerminalVisible() {
+        return terminal != null && terminalVisible;
+    }
+
+    public int getTerminalDividerLocation() {
+        return verticalSplitPane.getDividerLocation();
+    }
+
+    public void restoreTerminalLayout(int dividerLocation, boolean maximized) {
+        showTerminal();
+
+        if (!isTerminalVisible()) {
+            return;
+        }
+
+        SwingUtilities.invokeLater(() -> {
+            if (!isTerminalVisible()) {
+                return;
+            }
+            int minimum = verticalSplitPane.getMinimumDividerLocation();
+            int maximum = verticalSplitPane.getMaximumDividerLocation();
+            if (dividerLocation >= 0 && maximum >= minimum) {
+                int location = Math.max(minimum, Math.min(maximum, dividerLocation));
+                verticalSplitPane.setDividerLocation(location);
+                if (maximized) {
+                    lastMaxDividerLocation = location;
+                } else {
+                    lastMinDividerLocation = location;
+                }
+            }
+            // Setting the divider invokes the listener, which derives the toggle state
+            // from its position. Restore the saved toggle state afterwards.
+            setTerminalMaximized(maximized);
+            terminalVisible = true;
+            if (!maximized) {
+                mainFrame.getActiveTable().requestFocusInWindow();
+            }
+        });
+    }
+
+
 
     private KeyAdapter termCloseKeyHandler() {
         return new KeyAdapter() {
@@ -230,6 +274,7 @@ public class TerminalIntegration implements ThemeListener {
 
             SwingUtilities.invokeLater(terminal::requestFocusInWindow);
             setTerminalMaximized(true);
+            terminalVisible = true;
         } catch (Exception e) {
             LOGGER.error("Caught exception while trying to show Terminal", e);
             hideTerminal();
@@ -267,7 +312,12 @@ public class TerminalIntegration implements ThemeListener {
                             lastMinDividerLocation > verticalSplitPane.getHeight() || // or outside vertical height
                             lastMinDividerLocation < verticalSplitPane.getHeight() * TREAT_AS_MAXIMIZED // or too close to max
                             ? verticalSplitPane.getMaximumDividerLocation() : lastMinDividerLocation);
+            // The divider listener can run during minimization. An explicit hide
+            // action should not cause the terminal to reopen at the next startup.
+            terminalVisible = false;
+            setTerminalMaximized(false);
         });
+        terminalVisible = false;
         setTerminalMaximized(false);
     }
 
@@ -374,9 +424,12 @@ public class TerminalIntegration implements ThemeListener {
                 e -> {
                     if (terminal != null) {
                         var location = (Integer) e.getNewValue();
-                        if (terminal == null) {
-                            setTerminalMaximized(false);
-                        } else if (location > verticalSplitPane.getMaximumDividerLocation() * TREAT_AS_MAXIMIZED) {
+                        // The maximum divider location reserves the terminal's minimum
+                        // size; it is not necessarily the fully collapsed position.
+                        int collapsedLocation = verticalSplitPane.getHeight()
+                                - verticalSplitPane.getInsets().bottom - verticalSplitPane.getDividerSize();
+                        terminalVisible = location >= 0 && location < collapsedLocation;
+                        if (location > verticalSplitPane.getMaximumDividerLocation() * TREAT_AS_MAXIMIZED) {
                             lastMinDividerLocation = location;
                             setTerminalMaximized(false);
                         } else {

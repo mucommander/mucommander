@@ -115,6 +115,12 @@ public class MuSnapshot {
     /** Single panel view toggle state */
     public static final String  SINGLE_PANEL_VIEW_TOGGLE_STATE     = "single_panel_view";
 
+    private static final String TERMINAL_SECTION = "terminal";
+    private static final String TERMINAL_VISIBLE = "visible";
+    private static final String TERMINAL_MAXIMIZED = "maximized";
+    private static final String TERMINAL_DIVIDER_LOCATION = "divider_location";
+
+
     // - Panels variables ----------------------------------------------------
     // -----------------------------------------------------------------------
     /** Section describing the dynamic information contained in the folder panels */
@@ -268,7 +274,24 @@ public class MuSnapshot {
         return getWindowPropertiesSection(window) + "." + SINGLE_PANEL_VIEW_TOGGLE_STATE;
     }
 
-	/**
+    private static String getTerminalSection(int window) {
+        return getWindowSection(window) + "." + TERMINAL_SECTION;
+    }
+
+    public static String getTerminalVisible(int window) {
+        return getTerminalSection(window) + "." + TERMINAL_VISIBLE;
+    }
+
+    public static String getTerminalMaximized(int window) {
+        return getTerminalSection(window) + "." + TERMINAL_MAXIMIZED;
+    }
+
+    public static String getTerminalDividerLocation(int window) {
+        return getTerminalSection(window) + "." + TERMINAL_DIVIDER_LOCATION;
+    }
+
+
+    /**
      * Returns the CONFIGURATION section corresponding to the specified {@link com.mucommander.ui.main.FolderPanel},
      * left or right one in the {@link com.mucommander.ui.main.MainFrame} at the given index.
      *
@@ -722,6 +745,14 @@ public class MuSnapshot {
 
         // Save single panel view toggle state
         configuration.setVariable(getSinglePanelViewToggleState(index), currentMainFrame.isSinglePanel());
+
+        configuration.setVariable(getTerminalVisible(index),
+                currentMainFrame.isTerminalVisible());
+        configuration.setVariable(getTerminalMaximized(index),
+                currentMainFrame.isTerminalMaximized());
+        configuration.setVariable(getTerminalDividerLocation(index),
+                currentMainFrame.getTerminalDividerLocation());
+
     }
     
     public static void registerHandler(MuSnapshotable snapshotable) {
