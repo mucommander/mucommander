@@ -531,6 +531,16 @@ public final class DesktopManager {
         return desktop.isMiddleMouseButton(e);
     }
 
+    public static boolean isForwardMouseButton(MouseEvent e){
+        checkInit();
+        return desktop.isForwardMouseButton(e);
+    }
+
+    public static boolean isBackMouseButton(MouseEvent e){
+        checkInit();
+        return desktop.isBackMouseButton(e);
+    }
+
     /**
      * Returns the maximum interval in milliseconds between mouse clicks for them to be considered as 'multi-clicks'
      * (e.g. double-clicks). The returned value should reflects the desktop's multi-click (or double-click) interval,
