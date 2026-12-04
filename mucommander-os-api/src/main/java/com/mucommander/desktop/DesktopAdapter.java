@@ -135,6 +135,9 @@ public interface DesktopAdapter {
      */
     public boolean isMiddleMouseButton(MouseEvent e);
 
+    public boolean isForwardMouseButton(MouseEvent e);
+    public boolean isBackMouseButton(MouseEvent e);
+
     /**
      * Returns the maximum interval in milliseconds between mouse clicks for them to be considered as 'multi-clicks'
      * (e.g. double-clicks). The returned value should reflects the desktop's multi-click (or double-click) interval,
