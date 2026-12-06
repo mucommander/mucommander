@@ -35,6 +35,7 @@ import com.mucommander.ui.main.tabs.FileTableTabHeader;
 import com.mucommander.ui.main.tabs.PrintableFileTableTabFactory;
 import com.mucommander.ui.quicklist.QuickListWithIcons;
 import com.mucommander.ui.tabs.TabFactory;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * This quick list shows the tabs contained in the FolderPanel.
@@ -49,7 +50,7 @@ public class TabsQL extends QuickListWithIcons<FileTableTab> {
 	private TabFactory<FileTableTab, FileTableTab> tabsFactory = new PrintableFileTableTabFactory();
 	
 	Icon lockedTabIcon = IconManager.getIcon(IconManager.COMMON_ICON_SET, FileTableTabHeader.LOCKED_ICON_NAME);
-	Icon unlockedTabIcon = new EmptyIcon(8, 9);
+	Icon unlockedTabIcon = new EmptyIcon(UIScaling.scale(8), UIScaling.scale(9));
 	
 	public TabsQL(FolderPanel folderPanel) {
 		super(folderPanel, ActionProperties.getActionLabel(ActionType.ShowTabsQL), Translator.get("tabs_quick_list.empty_message"));

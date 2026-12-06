@@ -69,6 +69,7 @@ import com.mucommander.ui.chooser.SizeChooser;
 import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.main.MainFrame;
 import com.mucommander.ui.main.StatusBar;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * This dialog informs the user of the progress made by a FileJob and allows to control it: pause/resume it, stop it,
@@ -118,7 +119,7 @@ public class ProgressDialog extends FocusDialog implements ActionListener, ItemL
     private final static Dimension MINIMUM_DIALOG_DIMENSION = new Dimension(410,0);
 
     /** Height allocated to the 'speed graph' */
-    private final static int SPEED_GRAPH_HEIGHT = 80;
+    private final static int SPEED_GRAPH_HEIGHT = UIScaling.scale(80);
 
     static {
         // Disable JProgressBar animation which is a real CPU hog under Mac OS X

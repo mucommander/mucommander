@@ -33,6 +33,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.mucommander.commons.file.util.ResourceLoader;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * IconManager takes care of loading, caching, rescaling the icons contained inside the application's JAR file.
@@ -114,10 +115,10 @@ public class IconManager {
 
     /**
      * Convenience method, calls and returns the result of {@link #getIcon(String, float) getIcon(iconPath, scaleFactor)}
-     * with a scale factor of 1.0f (no rescaling).
+     * with the UI scale factor, so that the icon follows the display and look &amp; feel scaling.
      */
     public static ImageIcon getIcon(String iconPath) {
-        return getIcon(iconPath, 1.0f);
+        return getIcon(iconPath, UIScaling.getScaleFactor());
     }
 
 
@@ -177,14 +178,14 @@ public class IconManager {
 
         if(cache==null) {
             // No caching, simply create the icon
-            icon = getIcon(ICON_SET_FOLDERS[iconSet]+iconName);
+            icon = getIcon(ICON_SET_FOLDERS[iconSet]+iconName, 1.0f);
         }
         else {
             // Look for the icon in the cache
             icon = cache.get(iconName);
             if(icon==null) {
                 // Icon is not in the cache, let's create it
-                icon = getIcon(ICON_SET_FOLDERS[iconSet]+iconName);
+                icon = getIcon(ICON_SET_FOLDERS[iconSet]+iconName, 1.0f);
                 // and add it to the cache if icon exists
                 if(icon!=null)
                     cache.put(iconName, icon);
@@ -200,10 +201,10 @@ public class IconManager {
 
     /**
      * Convenience method, calls and returns the result of {@link #getIcon(int, String, float) getIcon(iconSet, iconName, scaleFactor)}
-     * with a scale factor of 1.0f (no rescaling).
+     * with the UI scale factor, so that the icon follows the display and look &amp; feel scaling.
      */
     public static ImageIcon getIcon(int iconSet, String iconName) {
-        return getIcon(iconSet, iconName, 1.0f);
+        return getIcon(iconSet, iconName, UIScaling.getScaleFactor());
     }
 
 

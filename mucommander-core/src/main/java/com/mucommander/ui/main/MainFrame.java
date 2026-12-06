@@ -78,6 +78,7 @@ import com.mucommander.ui.main.tabs.ConfFileTableTab;
 import com.mucommander.ui.main.toolbar.ToolBar;
 import com.mucommander.ui.notifier.NotifierProvider;
 import com.mucommander.ui.terminal.TerminalIntegration;
+import com.mucommander.ui.theme.UIScaling;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -180,7 +181,7 @@ public class MainFrame implements LocationListener {
             // Add an x=3,y=3 gap around content pane
             @Override
             public Insets getInsets() {
-                return new Insets(0, 3, 3, 3);      // No top inset
+                return UIScaling.scale(new Insets(0, 3, 3, 3));      // No top inset
             }
         };
         // Below the toolbar there is the pane with insets

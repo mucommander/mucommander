@@ -36,6 +36,7 @@ import com.mucommander.ui.chooser.PreviewLabel;
 import com.mucommander.ui.dialog.pref.PreferencesDialog;
 import com.mucommander.ui.dialog.pref.PreferencesPanel;
 import com.mucommander.ui.theme.ThemeData;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * Base class for theme editor panels.
@@ -168,7 +169,7 @@ abstract class ThemeEditorPanel extends PreferencesPanel {
         if (fontChooser!=null) {
             ChangeListener listener;
             fontChooser.addChangeListener(listener = new PreviewFontChooserListener(previewComponent));
-            previewComponent.setFont(fontChooser.getCurrentFont());
+            previewComponent.setFont(UIScaling.scale(fontChooser.getCurrentFont()));
 
             // Hold a reference to this listener to prevent garbage collection
             listenerReferences.add(listener);
@@ -324,6 +325,6 @@ abstract class ThemeEditorPanel extends PreferencesPanel {
         /**
          * Updates the preview component.
          */
-        public void stateChanged(ChangeEvent event) {preview.setFont(((FontChooser)event.getSource()).getCurrentFont());}
+        public void stateChanged(ChangeEvent event) {preview.setFont(UIScaling.scale(((FontChooser)event.getSource()).getCurrentFont()));}
     }
 }

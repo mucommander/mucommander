@@ -33,6 +33,7 @@ import javax.swing.event.AncestorListener;
 
 import com.mucommander.translator.Translator;
 import com.mucommander.ui.icon.SpinningDial;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * <code>AsyncPanel</code> is a <code>JPanel</code> aimed at components that potentially take a long time to
@@ -122,7 +123,7 @@ public abstract class AsyncPanel extends JPanel {
      */
     private static JComponent getDefaultWaitComponent() {
         JLabel label = new JLabel(Translator.get("loading"));
-        label.setIcon(new SpinningDial(24, 24, true));
+        label.setIcon(new SpinningDial(UIScaling.scale(24), UIScaling.scale(24), true));
 
         // Center the label both horizontally and vertically
         JPanel tempPanel = new JPanel(new GridBagLayout());
