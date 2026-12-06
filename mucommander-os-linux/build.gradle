@@ -45,6 +45,10 @@ task compileModuleInfo(type: JavaCompile) {
     destinationDirectory = compileJava.destinationDirectory
     classpath = files()
 
+    // The dependencies are passed via --module-path in doFirst, so declare them as inputs for
+    // up-to-date checking: a change in their module metadata must recompile/validate the descriptor
+    inputs.files(compileJava.classpath)
+
     doFirst {
         options.compilerArgs += [
             '--module-path', compileJava.classpath.asPath,
