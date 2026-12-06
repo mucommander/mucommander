@@ -34,3 +34,25 @@ test {
         events "passed", "skipped", "failed"
     }
 }
+
+// Compile module-info separately: main code compiles on the classpath, while module-info needs
+// the dependencies on the module path
+task compileModuleInfo(type: JavaCompile) {
+    dependsOn compileJava
+    source = fileTree('src/main/resources/module-info') {
+        include 'module-info.java'
+    }
+    destinationDirectory = compileJava.destinationDirectory
+    classpath = files()
+
+    doFirst {
+        options.compilerArgs += [
+            '--module-path', compileJava.classpath.asPath,
+            '--patch-module', 'org.mucommander.os.linux=' + compileJava.destinationDirectory.get().asFile.path
+        ]
+    }
+}
+
+classes {
+    dependsOn compileModuleInfo
+}
