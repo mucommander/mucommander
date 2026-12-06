@@ -174,6 +174,19 @@ public interface DesktopAdapter {
     default void customizeMainFrame(Window window) {}
     default List<Pair<JLabel, JComponent>> getExtendedFileProperties(AbstractFile file) { return Collections.emptyList(); }
 
+    /**
+     * Returns the scale factor by which UI elements whose size is chosen by the application (theme
+     * fonts, icons, explicit dimensions) should be scaled, as reported by this desktop's settings.
+     * <p>
+     * The JVM's own system scaling is not included: this is only the desktop-specific part, derived
+     * for example from the desktop's font size or DPI configuration. It is meant to be applied when
+     * the JVM does not scale window contents itself.
+     * </p>
+     *
+     * @return the desktop scale factor, 1 if this desktop does not report one
+     */
+    default float getDesktopScaleFactor() { return 1f; }
+
     ActionShortcuts getActionShortcuts();
 
     /**

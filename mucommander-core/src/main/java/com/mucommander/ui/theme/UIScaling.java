@@ -19,6 +19,7 @@ package com.mucommander.ui.theme;
 
 import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.util.UIScale;
+import com.mucommander.core.desktop.DesktopManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,7 +32,6 @@ import java.awt.Font;
 import java.awt.GraphicsConfiguration;
 import java.awt.GraphicsEnvironment;
 import java.awt.Insets;
-import java.awt.Toolkit;
 import java.util.Locale;
 
 /**
@@ -41,9 +41,8 @@ import java.util.Locale;
  * Two sources are combined:
  * <ul>
  * <li>FlatLaf's user scale factor, which honors {@code flatlaf.uiScale} and a custom default font.</li>
- * <li>The display scale reported by the desktop when the JVM does not scale window contents itself
- * (JEP 263, e.g. Retina or a DPI-aware JVM): on GNOME, the {@code gnome.Xft/DPI} desktop property.
- * Non-FlatLaf look &amp; feels such as Metal ignore this scale.</li>
+ * <li>The scale reported by the current {@link com.mucommander.desktop.DesktopAdapter} when the JVM
+ * does not scale window contents itself (JEP 263, e.g. Retina or a DPI-aware JVM).</li>
  * </ul>
  * </p>
  *
@@ -52,8 +51,9 @@ import java.util.Locale;
 public final class UIScaling {
     private static final Logger LOGGER = LoggerFactory.getLogger(UIScaling.class);
 
-    /** Cached display scale factor, -1 until computed. The display scale does not change during a session. */
-    private static volatile float displayScaleFactor = -1;
+    /** Cached result of the JVM system scaling check. */
+    private static volatile boolean systemScalingComputed;
+    private static volatile boolean systemScaling;
 
     /** Whether the current look &amp; feel's fonts have been scaled by {@link #scaleLookAndFeelFonts()}. */
     private static volatile boolean lookAndFeelFontsScaled;
@@ -222,36 +222,32 @@ public final class UIScaling {
      * <p>
      * If AWT is already scaling windows, the factor is 1 because every component, fonts and icons
      * included, is scaled when painted - scaling them as well would scale them twice. Otherwise the
-     * scale reported by the desktop is used: on GNOME, the {@code gnome.Xft/DPI} desktop property,
-     * relative to 96 DPI.
+     * factor reported by the current desktop adapter is used (e.g. Xft DPI on GNOME, font DPI on KDE).
      * </p>
      */
     public static float getDisplayScaleFactor() {
-        if (displayScaleFactor >= 0)
-            return displayScaleFactor;
+        if (isSystemScaling())
+            return 1f;
 
-        displayScaleFactor = computeDisplayScaleFactor();
-        return displayScaleFactor;
+        return DesktopManager.getDesktopAdapter().getDesktopScaleFactor();
     }
 
-    private static float computeDisplayScaleFactor() {
+    private static boolean isSystemScaling() {
+        if (!systemScalingComputed) {
+            systemScaling = computeSystemScaling();
+            systemScalingComputed = true;
+        }
+        return systemScaling;
+    }
+
+    private static boolean computeSystemScaling() {
         try {
             GraphicsConfiguration configuration = GraphicsEnvironment.getLocalGraphicsEnvironment()
                     .getDefaultScreenDevice().getDefaultConfiguration();
-            if (configuration.getDefaultTransform().getScaleX() > 1.0)
-                // AWT already scales window contents, scaling sizes as well would scale them twice.
-                return 1f;
+            return configuration.getDefaultTransform().getScaleX() > 1.0;
         } catch (Exception e) {
             LOGGER.debug("Could not determine the AWT scale factor", e);
+            return false;
         }
-
-        Object xftDpi = Toolkit.getDefaultToolkit().getDesktopProperty("gnome.Xft/DPI");
-        if (xftDpi instanceof Integer) {
-            int dpi = ((Integer) xftDpi) / 1024;
-            if (dpi > 96)
-                return dpi / 96f;
-        }
-
-        return 1f;
     }
 }

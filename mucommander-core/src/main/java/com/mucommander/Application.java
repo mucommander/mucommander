@@ -360,7 +360,6 @@ public class Application {
             if (isFirstBoot) {
                 try {
                     com.mucommander.ui.main.WindowManager.setDefaultLookAndFeel();
-                    com.mucommander.ui.main.WindowManager.refreshUIScale();
                 } catch (Exception e) {
                     printError("Could not initialize look & feel", e, true);
                 }
@@ -448,13 +447,17 @@ public class Application {
                 // Initialize the SwingFileIconProvider from the main thread, see method Javadoc for an explanation on why
                 // we do this now
                 SwingFileIconProvider.forceInit();
-                setFileIconsScaleFactor();
                 setSystemIconsPolicy();
             });
 
             long pre = System.currentTimeMillis();
             executor.shutdown();
             executor.awaitTermination(1, TimeUnit.MINUTES);
+
+            // The UI scale must be applied after the desktop has been initialized, as the scale factor
+            // is derived from the desktop adapter
+            setFileIconsScaleFactor();
+            com.mucommander.ui.main.WindowManager.refreshUIScale();
 
             // Register actions
             printStartupMessage(splashScreenProvider, "Registering actions...");
