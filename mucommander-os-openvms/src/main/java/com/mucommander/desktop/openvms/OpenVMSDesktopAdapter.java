@@ -20,6 +20,8 @@ package com.mucommander.desktop.openvms;
 import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.desktop.DefaultDesktopAdapter;
 
+import java.awt.event.MouseEvent;
+
 /**
  * A desktop adapter for OpenVMS.
  *
@@ -33,5 +35,14 @@ public class OpenVMSDesktopAdapter extends DefaultDesktopAdapter {
     @Override
     public boolean isAvailable() {
         return OsFamily.OPENVMS.isCurrent();
+    }
+
+    @Override
+    public boolean isForwardMouseButton(MouseEvent e) {
+        return e.getButton() == 7;
+    }
+    @Override
+    public boolean isBackMouseButton(MouseEvent e) {
+        return e.getButton() == 6;
     }
 }

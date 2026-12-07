@@ -29,6 +29,8 @@ import java.awt.Point;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseAdapter;
 import java.util.HashSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
@@ -37,6 +39,7 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 
+import com.mucommander.ui.action.MuAction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,6 +52,7 @@ import com.mucommander.core.ChangeFolderThread;
 import com.mucommander.core.LocalLocationHistory;
 import com.mucommander.core.LocationChanger;
 import com.mucommander.desktop.ActionType;
+import com.mucommander.core.desktop.DesktopManager;
 import com.mucommander.preload.PreloadedJFrame;
 import com.mucommander.ui.action.ActionKeymap;
 import com.mucommander.ui.action.ActionManager;
@@ -234,6 +238,29 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
         // Enable drag support on the FileTable
         this.fileDragSourceListener = new FileDragSourceListener(this);
         fileDragSourceListener.enableDrag(fileTable);
+        fileTable.getParent().addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if(mainFrame.getNoEventsMode()){
+                    return;
+                }
+
+                if(DesktopManager.isForwardMouseButton(e)){
+                    focusTable();
+                    MuAction actionForward = ActionManager.getActionInstance(ActionType.GoForward, mainFrame);
+                    if (actionForward.isEnabled()){
+                        actionForward.performAction();
+                    }
+                }
+                else if(DesktopManager.isBackMouseButton(e)){
+                    focusTable();
+                    MuAction actionBack = ActionManager.getActionInstance(ActionType.GoBack, mainFrame);
+                    if (actionBack.isEnabled()){
+                        actionBack.performAction();
+                    }
+                }
+            }
+        });
     }
 
 
@@ -278,6 +305,12 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
         return this.fileDragSourceListener;
     }
 
+    public void focusTable() {
+        if (mainFrame.getActivePanel() != this) {
+            mainFrame.setActiveTable(fileTable);
+        }
+        fileTable.requestFocus();
+    }
 
     /**
      * Returns the MainFrame that contains this panel.
