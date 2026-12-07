@@ -31,6 +31,8 @@ import com.mucommander.desktop.DesktopInitialisationException;
 import com.mucommander.desktop.TrashProvider;
 import com.mucommander.ui.laf.AquaDarkMode;
 
+import java.awt.event.MouseEvent;
+
 /**
  * @author Nicolas Rinaudo, Maxence Bernard
  */
@@ -112,5 +114,14 @@ abstract class GnomeDesktopAdapter extends DefaultDesktopAdapter {
     @Override
     public TrashProvider getTrash() {
         return new GnomeTrashProvider();
+    }
+
+    @Override
+    public boolean isForwardMouseButton(MouseEvent e) {
+        return e.getButton() == 9;
+    }
+    @Override
+    public boolean isBackMouseButton(MouseEvent e) {
+        return e.getButton() == 8;
     }
 }
