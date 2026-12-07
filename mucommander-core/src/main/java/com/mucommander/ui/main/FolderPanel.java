@@ -246,18 +246,14 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
                 }
 
                 if(DesktopManager.isForwardMouseButton(e)){
-                    if(mainFrame.getActivePanel() != FolderPanel.this){
-                        mainFrame.setActiveTable(fileTable);
-                    }
+                    focusTable();
                     MuAction actionForward = ActionManager.getActionInstance(ActionType.GoForward, mainFrame);
                     if (actionForward.isEnabled()){
                         actionForward.performAction();
                     }
                 }
                 else if(DesktopManager.isBackMouseButton(e)){
-                    if(mainFrame.getActivePanel() != FolderPanel.this){
-                        mainFrame.setActiveTable(fileTable);
-                    }
+                    focusTable();
                     MuAction actionBack = ActionManager.getActionInstance(ActionType.GoBack, mainFrame);
                     if (actionBack.isEnabled()){
                         actionBack.performAction();
@@ -309,6 +305,12 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
         return this.fileDragSourceListener;
     }
 
+    public void focusTable() {
+        if (mainFrame.getActivePanel() != this) {
+            mainFrame.setActiveTable(fileTable);
+        }
+        fileTable.requestFocus();
+    }
 
     /**
      * Returns the MainFrame that contains this panel.
