@@ -123,10 +123,10 @@ abstract class KdeDesktopAdapter extends DefaultDesktopAdapter {
 
     @Override
     public boolean isForwardMouseButton(MouseEvent e) {
-        return e.getButton() == 9;
+        return e.getButton() == 7;
     }
     @Override
     public boolean isBackMouseButton(MouseEvent e) {
-        return e.getButton() == 8;
+        return e.getButton() == 6;
     }
 }
