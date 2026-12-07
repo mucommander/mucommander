@@ -1408,10 +1408,16 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
             }
         }
         else if (DesktopManager.isForwardMouseButton(e)){
-            ActionManager.getActionInstance(ActionType.GoForward, mainFrame).performAction();
+            MuAction actionForward = ActionManager.getActionInstance(ActionType.GoForward, mainFrame);
+            if (actionForward.isEnabled()) {
+                actionForward.performAction();
+            }
         }
         else if (DesktopManager.isBackMouseButton(e)){
-            ActionManager.getActionInstance(ActionType.GoBack, mainFrame).performAction();
+            MuAction actionBack = ActionManager.getActionInstance(ActionType.GoBack, mainFrame);
+            if (actionBack.isEnabled()) {
+                actionBack.performAction();
+            }
         }
     }
 
