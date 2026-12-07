@@ -39,6 +39,7 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 
+import com.mucommander.ui.action.MuAction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -237,15 +238,30 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
         // Enable drag support on the FileTable
         this.fileDragSourceListener = new FileDragSourceListener(this);
         fileDragSourceListener.enableDrag(fileTable);
-
         fileTable.getParent().addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
+                if(mainFrame.getNoEventsMode()){
+                    return;
+                }
+
                 if(DesktopManager.isForwardMouseButton(e)){
-                    ActionManager.getActionInstance(ActionType.GoForward, mainFrame).performAction();
+                    if(mainFrame.getActivePanel() != FolderPanel.this){
+                        mainFrame.setActiveTable(fileTable);
+                    }
+                    MuAction actionForward = ActionManager.getActionInstance(ActionType.GoForward, mainFrame);
+                    if (actionForward.isEnabled()){
+                        actionForward.performAction();
+                    }
                 }
                 else if(DesktopManager.isBackMouseButton(e)){
-                    ActionManager.getActionInstance(ActionType.GoBack, mainFrame).performAction();
+                    if(mainFrame.getActivePanel() != FolderPanel.this){
+                        mainFrame.setActiveTable(fileTable);
+                    }
+                    MuAction actionBack = ActionManager.getActionInstance(ActionType.GoBack, mainFrame);
+                    if (actionBack.isEnabled()){
+                        actionBack.performAction();
+                    }
                 }
             }
         });
