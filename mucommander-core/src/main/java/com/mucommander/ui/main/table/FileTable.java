@@ -43,6 +43,7 @@ import com.mucommander.ui.event.ActivePanelListener;
 import com.mucommander.ui.event.TableSelectionListener;
 import com.mucommander.ui.icon.FileIcons;
 import com.mucommander.ui.icon.IconManager;
+import com.mucommander.ui.laf.AquaDarkMode;
 import com.mucommander.ui.main.FolderPanel;
 import com.mucommander.ui.main.MainFrame;
 import com.mucommander.ui.main.menu.TablePopupMenu;
@@ -66,7 +67,6 @@ import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 import javax.swing.table.JTableHeader;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
@@ -288,13 +288,16 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
      * Sets client properties on this table's JTableHeader to indicate the current sort criterion/column and sort order
      * (ascending or descending). These properties allow macOS X/Java under Mac OS X 10.5 (Leopard) and up to render
      * the headers accordingly, instead of having to use a {@link FileTableHeaderRenderer custom header renderer}.
+     *
+     * <p>The properties are cleared when the native headers are replaced by the custom renderer in the
+     * dark appearance of macOS, see {@link #createHeaderRenderer()}.</p>
      */
     private void setTableHeaderRenderingProperties() {
         JTableHeader tableHeader = getTableHeader();
         if (tableHeader==null)
             return;
 
-        boolean isActiveTable = isActiveTable();
+        boolean isActiveTable = isActiveTable() && !AquaDarkMode.isActive();
 
         // Highlights the selected column
         tableHeader.putClientProperty("JTableHeader.selectedColumn", isActiveTable
@@ -344,6 +347,8 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
      *
      * The native Look and Feel on macOS (since Mac OS X 10.5) is able to indicate the sort criterion and sort order
      * by setting client properties, otherwise a {@link FileTableHeaderRenderer custom header renderer} is needed.
+     * The latter is also needed in the dark appearance of the native Look and Feel, as its headers cannot be
+     * rendered properly then (see {@link AquaDarkMode}).
      *
      * @return a FileTableHeaderRenderer that can be set on a {@link TableColumn} to indicate sort criterion and sort order.
      * Might be <code>null</code> if no renderer is needed.
@@ -351,8 +356,7 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
     static FileTableHeaderRenderer createHeaderRenderer() {
         // The native Look and Feel on macOS (since Mac OS x 10.5) is the only one that consumes client properties
         // and doesn't require a customer header renderer
-        String className = UIManager.getLookAndFeel().getClass().getName();
-        return className.startsWith("com.apple.laf") ? null : new FileTableHeaderRenderer();
+        return AquaDarkMode.isAquaLookAndFeel() && !AquaDarkMode.isActive() ? null : new FileTableHeaderRenderer();
     }
 
 
@@ -1938,12 +1942,14 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
     }
 
     /**
-     * Updates the header renderer of each column according to {@link FileTable#createHeaderRenderer}
+     * Updates the header renderer of each column according to {@link FileTable#createHeaderRenderer}, and the
+     * client properties of the header that go with it.
      */
     public void updateHeaderRenderer() {
         FileTableHeaderRenderer renderer = FileTable.createHeaderRenderer();
         Iterator<TableColumn> columns = getFileTableColumnModel().getAllColumns();
         while (columns.hasNext())
             columns.next().setHeaderRenderer(renderer);
+        setTableHeaderRenderingProperties();
     }
 }

@@ -22,6 +22,11 @@ import com.beust.jcommander.JCommander;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.joran.JoranConfigurator;
 import ch.qos.logback.core.joran.spi.JoranException;
+import com.mucommander.commons.runtime.OsFamily;
+import com.mucommander.conf.AppearanceMode;
+import com.mucommander.conf.MuConfigurations;
+import com.mucommander.conf.MuPreference;
+import com.mucommander.conf.MuPreferences;
 import com.mucommander.preload.PreloadedJFrame;
 import org.slf4j.LoggerFactory;
 
@@ -96,6 +101,10 @@ public class muCommander {
      *   <li><i><b>Setup preferences directory.</b></i> Determine and validate the
      *       preferences folder location (default, portable mode, or user-specified).
      *   </li>
+     *   <li><i><b>Apply the appearance (macOS only).</b></i> Pass the appearance (light, dark
+     *       or the same as the system) that is selected in the preferences to the JVM. It is
+     *       read by the JVM only when AWT is initialized, so it must be done before that.
+     *   </li>
      *   <li><i><b>Initialize muCommander core.</b></i> Trigger static initialization
      *       of the core module which loads plugins via ServiceLoader.
      *   </li>
@@ -142,7 +151,10 @@ public class muCommander {
             return;
         }
 
-        new Thread(() -> {
+        // Preloading initializes AWT, and on macOS AWT reads the appearance only once, when it is initialized.
+        // Hence, on macOS the preloading starts only after the appearance is applied from the preferences.
+        boolean deferPreloading = OsFamily.MAC_OS.isCurrent();
+        Thread preloadFonts = new Thread(() -> {
             PreloadedJFrame.init();
             /** Pre-load into JVM available fonts (as it is very slow to initialize):
              * https://www.mail-archive.com/java2d-interest@capra.eng.sun.com/msg02877.html,
@@ -156,7 +168,10 @@ public class muCommander {
                 e.printStackTrace();
             }
             System.out.println("Preloading fonts completed in: " + (System.currentTimeMillis() - pre) + "ms");
-        }, "Preload-Fonts").start();
+        }, "Preload-Fonts");
+        if (!deferPreloading) {
+            preloadFonts.start();
+        }
 
         Path codeLocation = Paths.get(muCommander.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         if (codeLocation == null) {
@@ -251,6 +266,11 @@ public class muCommander {
         logTimeSinceStart("Configuration applied");
         com.mucommander.conf.Activator.initialize(configuration.preferences);
 
+        if (deferPreloading) {
+            applyMacOsAppearance();
+            preloadFonts.start();
+        }
+
         try {
             // Trigger static initialization of muCommander core
             // This loads all services via ServiceLoader
@@ -265,6 +285,34 @@ public class muCommander {
             ex.printStackTrace();
             System.exit(1);
         }
+    }
+
+    /**
+     * Passes the appearance (light, dark or the same as the system) that is selected in the preferences to the JVM.
+     * <p>
+     * The JVM reads the {@link AppearanceMode#APPLE_APPEARANCE_PROPERTY} property only once, when AWT is initialized,
+     * so this has to be called before anything initializes AWT. The property is left untouched when it is already
+     * defined (e.g. by <tt>-D</tt> or in <tt>system.properties</tt>), so that an explicit setting takes precedence
+     * over the preferences. The light appearance does not require setting the property as it is the JVM's default.
+     * </p>
+     * <p>
+     * Must be called on macOS only, after the preferences were loaded.
+     * </p>
+     */
+    private static void applyMacOsAppearance() {
+        if (System.getProperty(AppearanceMode.APPLE_APPEARANCE_PROPERTY) != null) {
+            logTimeSinceStart("Appearance is set explicitly: "
+                    + System.getProperty(AppearanceMode.APPLE_APPEARANCE_PROPERTY));
+            return;
+        }
+
+        AppearanceMode mode = AppearanceMode.fromString(MuConfigurations.getPreferences()
+                .getVariable(MuPreference.APPEARANCE_MODE, MuPreferences.DEFAULT_APPEARANCE_MODE));
+        String appleAppearance = mode.toAppleAppearance();
+        if (appleAppearance != null) {
+            System.setProperty(AppearanceMode.APPLE_APPEARANCE_PROPERTY, appleAppearance);
+        }
+        logTimeSinceStart("Appearance applied: " + mode);
     }
 
 
