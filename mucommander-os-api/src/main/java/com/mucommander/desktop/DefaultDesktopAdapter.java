@@ -22,8 +22,6 @@ import java.awt.Taskbar;
 import java.awt.Toolkit;
 import java.awt.event.MouseEvent;
 
-import com.mucommander.commons.runtime.OsFamily;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -128,29 +126,9 @@ public class DefaultDesktopAdapter implements DesktopAdapter {
     public boolean isMiddleMouseButton(MouseEvent e) {return (e.getModifiers() & MouseEvent.BUTTON2_MASK) != 0;}
 
     public boolean isForwardMouseButton(MouseEvent e) {
-        if (OsFamily.WINDOWS.isCurrent()){
-            return e.getButton() == 5;
-        }
-        if (OsFamily.getCurrent().isUnixBased()){
-            if(OsFamily.MAC_OS.isCurrent()) {
-                return e.getButton() == 5;
-            } else {
-                return e.getButton() == 9;
-            }
-        }
         return e.getButton() == 5;
     }
     public boolean isBackMouseButton(MouseEvent e) {
-        if (OsFamily.WINDOWS.isCurrent()){
-            return e.getButton() == 4;
-        }
-        if (OsFamily.getCurrent().isUnixBased()){
-            if(OsFamily.MAC_OS.isCurrent()) {
-                return e.getButton() == 4;
-            } else {
-                return e.getButton() == 8;
-            }
-        }
         return e.getButton() == 4;
     }
 
