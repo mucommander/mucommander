@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,7 +65,9 @@ public class KdeConfig {
      * <code>~/.kde/share/config</code> for KDE 3), and finally the system folders listed in
      * <code>$XDG_CONFIG_DIRS</code> (or <code>/etc/xdg</code> if it is not set). The first file
      * that defines the requested key wins, so user values override system values while keys that
-     * are only defined system-wide are still found. No external command is invoked.
+     * are only defined system-wide are still found, unless a lower-precedence file marks the key,
+     * its group or the whole file as immutable (<code>$i</code>), in which case its value is final.
+     * No external command is invoked.
      * </p>
      *
      * @param fileName name of the configuration file to read
@@ -73,16 +76,25 @@ public class KdeConfig {
      * @return the value corresponding to the given key, <code>null</code> if it could not be found
      */
     public static String getValueFromFile(String fileName, String group, String key) {
-        for (File file : findConfigFiles(fileName)) {
+        List<File> files = findConfigFiles(fileName);
+
+        // Walk from the lowest to the highest precedence so that immutable ("$i") settings, which
+        // can be defined at the key, group or file level, stop any later (higher precedence) file
+        // from overriding the value.
+        String value = null;
+        for (int i = files.size() - 1; i >= 0; i--) {
+            File file = files.get(i);
             try {
-                String value = findValue(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8), group, key);
-                if (value != null)
-                    return value;
+                Entry entry = findEntry(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8), group, key);
+                if (entry.value != null)
+                    value = entry.value;
+                if (entry.immutable)
+                    break;
             } catch (IOException e) {
                 LOGGER.debug("Error while reading KDE configuration file "+file, e);
             }
         }
-        return null;
+        return value;
     }
 
     /**
@@ -139,35 +151,75 @@ public class KdeConfig {
             files.add(file);
     }
 
-    private static String findValue(List<String> lines, String group, String key) {
+    /** Result of a lookup in one file: the value (if any) and whether the setting is locked. */
+    private static class Entry {
+        String value;
+        boolean immutable;
+        /** Specificity of the locale of the selected value: 0 if unlocalized, higher is more specific */
+        int rank = -1;
+    }
+
+    private static Entry findEntry(List<String> lines, String group, String key) {
         // As in KConfig, later definitions override earlier ones, and a group may appear several
         // times in a file: scan the whole file and keep the last matching value.
+        Entry entry = new Entry();
         boolean inGroup = false;
-        String value = null;
+        boolean seenGroup = false;
         for (String line : lines) {
-            String lineGroup = parseGroupName(line);
-            if (lineGroup != null) {
-                inGroup = group.equals(lineGroup);
+            List<String> header = parseHeader(line);
+            if (header != null) {
+                int nameEnd = header.size();
+                while (nameEnd > 0 && header.get(nameEnd - 1).startsWith("$"))
+                    nameEnd--;
+                boolean immutable = hasImmutableOption(header.subList(nameEnd, header.size()));
+
+                if (nameEnd == 0) {
+                    // "[$i]" before any group locks the whole file
+                    if (!seenGroup && immutable)
+                        entry.immutable = true;
+                    inGroup = false;
+                } else {
+                    seenGroup = true;
+                    inGroup = group.equals(String.join("\u001d", header.subList(0, nameEnd)));
+                    if (inGroup && immutable)
+                        entry.immutable = true;
+                }
                 continue;
             }
             if (!inGroup)
                 continue;
 
             int equals = line.indexOf('=');
-            if (equals > 0 && stripOptions(line.substring(0, equals)).equals(key))
-                value = line.substring(equals + 1).trim();
+            if (equals <= 0)
+                continue;
+            String name = line.substring(0, equals);
+            if (stripOptions(name).equals(key)) {
+                List<String> options = parseOptions(name);
+                int rank = localeRank(options);
+                if (rank < 0)
+                    continue; // entry for another locale
+
+                // Entries for the current locale win over unlocalized ones, more specific locales
+                // over less specific ones, and the last definition wins among equals.
+                if (rank >= entry.rank) {
+                    entry.value = line.substring(equals + 1).trim();
+                    entry.rank = rank;
+                }
+                if (hasImmutableOption(options))
+                    entry.immutable = true;
+            }
         }
-        return value;
+        return entry;
     }
 
     /**
-     * Returns the name of the group defined by the given line, <code>null</code> if the line is
-     * not a group header. Trailing group options, such as the <code>$i</code> immutable flag in
-     * <code>[General][$i]</code>, are ignored, while subgroups are kept: <code>[General][Sub]</code>
-     * yields <code>General\u001dSub</code> (KConfig's subgroup separator), distinct from
-     * <code>General</code>.
+     * Returns the bracketed segments of the given group header line, <code>null</code> if the line
+     * is not a group header. For instance <code>[General][Sub][$i]</code> yields
+     * <code>General</code>, <code>Sub</code> and <code>$i</code>; the trailing segments starting
+     * with <code>$</code> are options, the others make up the (sub)group name, whose levels are
+     * separated by KConfig's <code>\u001d</code> separator.
      */
-    private static String parseGroupName(String line) {
+    private static List<String> parseHeader(String line) {
         String trimmed = line.trim();
         if (!trimmed.startsWith("["))
             return null;
@@ -181,12 +233,53 @@ public class KdeConfig {
             segments.add(trimmed.substring(pos + 1, close));
             pos = close + 1;
         }
+        return segments.isEmpty() ? null : segments;
+    }
 
-        // Trailing "[$...]" segments are options of the group, not part of its name
-        while (!segments.isEmpty() && segments.get(segments.size() - 1).startsWith("$"))
-            segments.remove(segments.size() - 1);
+    /** Returns the bracketed segments following the name of an entry, e.g. <code>$i</code> in <code>key[$i]</code>. */
+    private static List<String> parseOptions(String name) {
+        List<String> options = new ArrayList<>();
+        int pos = name.indexOf('[');
+        while (pos >= 0) {
+            int close = name.indexOf(']', pos);
+            if (close < 0)
+                break;
+            options.add(name.substring(pos + 1, close));
+            pos = name.indexOf('[', close);
+        }
+        return options;
+    }
 
-        return segments.isEmpty() ? null : String.join("\u001d", segments);
+    /**
+     * Returns how well the locale of an entry, given as one of its options, matches the current
+     * locale: -1 if it is for another locale, 0 if the entry is unlocalized, 1 if it matches the
+     * language and 2 if it matches the language and the country.
+     */
+    private static int localeRank(List<String> options) {
+        String entryLocale = null;
+        for (String option : options) {
+            if (!option.startsWith("$"))
+                entryLocale = option;
+        }
+        if (entryLocale == null)
+            return 0;
+
+        Locale locale = Locale.getDefault();
+        String language = locale.getLanguage();
+        if (language.isEmpty())
+            return -1;
+        if (!locale.getCountry().isEmpty() && entryLocale.equals(language+"_"+locale.getCountry()))
+            return 2;
+        return entryLocale.equals(language) ? 1 : -1;
+    }
+
+    /** Returns whether the given options include the immutable flag, e.g. <code>$i</code> or <code>$ie</code>. */
+    private static boolean hasImmutableOption(List<String> options) {
+        for (String option : options) {
+            if (option.startsWith("$") && option.indexOf('i') > 0)
+                return true;
+        }
+        return false;
     }
 
     /**
