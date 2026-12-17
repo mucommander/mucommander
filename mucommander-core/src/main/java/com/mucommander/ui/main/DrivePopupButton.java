@@ -56,6 +56,7 @@ import com.mucommander.commons.file.protocol.FileProtocols;
 import com.mucommander.commons.file.protocol.local.LocalFile;
 import com.mucommander.commons.file.protocol.search.SearchFile;
 import com.mucommander.commons.runtime.OsFamily;
+import com.mucommander.commons.util.ui.helper.FocusRequester;
 import com.mucommander.commons.util.ui.helper.MnemonicHelper;
 import com.mucommander.conf.MuConfigurations;
 import com.mucommander.conf.MuPreference;
@@ -366,6 +367,12 @@ public class DrivePopupButton extends PopupButton implements BookmarkListener, C
         if (!bookmarks.isEmpty()) {
             for (Bookmark bookmark : bookmarks) {
                 action = new OpenLocationAction(mainFrame, Collections.emptyMap(), bookmark) {
+                    @Override
+                    public void performAction() {
+                        super.performAction();
+                        FocusRequester.requestFocusInWindow(folderPanel.getFileTable());
+                    }
+
                     /**
                      * Changes the current folder on the {@link FolderPanel} that contains this
                      * button, instead of the currently active {@link FolderPanel}
