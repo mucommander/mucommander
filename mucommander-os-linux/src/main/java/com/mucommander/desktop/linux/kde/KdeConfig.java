@@ -140,38 +140,53 @@ public class KdeConfig {
     }
 
     private static String findValue(List<String> lines, String group, String key) {
+        // As in KConfig, later definitions override earlier ones, and a group may appear several
+        // times in a file: scan the whole file and keep the last matching value.
         boolean inGroup = false;
+        String value = null;
         for (String line : lines) {
             String lineGroup = parseGroupName(line);
-            if (!inGroup) {
-                if (group.equals(lineGroup))
-                    inGroup = true;
+            if (lineGroup != null) {
+                inGroup = group.equals(lineGroup);
                 continue;
             }
-
-            // A new group starts: the key is not defined in the requested group
-            if (lineGroup != null)
-                return null;
+            if (!inGroup)
+                continue;
 
             int equals = line.indexOf('=');
             if (equals > 0 && stripOptions(line.substring(0, equals)).equals(key))
-                return line.substring(equals + 1).trim();
+                value = line.substring(equals + 1).trim();
         }
-        return null;
+        return value;
     }
 
     /**
      * Returns the name of the group defined by the given line, <code>null</code> if the line is
-     * not a group header. Group options, such as the <code>$i</code> immutable flag in
-     * <code>[General][$i]</code>, are ignored.
+     * not a group header. Trailing group options, such as the <code>$i</code> immutable flag in
+     * <code>[General][$i]</code>, are ignored, while subgroups are kept: <code>[General][Sub]</code>
+     * yields <code>General\u001dSub</code> (KConfig's subgroup separator), distinct from
+     * <code>General</code>.
      */
     private static String parseGroupName(String line) {
         String trimmed = line.trim();
         if (!trimmed.startsWith("["))
             return null;
 
-        int close = trimmed.indexOf(']');
-        return close > 0 ? trimmed.substring(1, close) : null;
+        List<String> segments = new ArrayList<>();
+        int pos = 0;
+        while (pos < trimmed.length() && trimmed.charAt(pos) == '[') {
+            int close = trimmed.indexOf(']', pos);
+            if (close < 0)
+                break;
+            segments.add(trimmed.substring(pos + 1, close));
+            pos = close + 1;
+        }
+
+        // Trailing "[$...]" segments are options of the group, not part of its name
+        while (!segments.isEmpty() && segments.get(segments.size() - 1).startsWith("$"))
+            segments.remove(segments.size() - 1);
+
+        return segments.isEmpty() ? null : String.join("\u001d", segments);
     }
 
     /**

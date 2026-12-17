@@ -55,6 +55,10 @@ public class DynamicHorizontalWrapList<E> extends DynamicList<E> {
 		
 		this.itemWidth = itemWidth + horizontalPadding;
 		setLayoutOrientation(JList.HORIZONTAL_WRAP);
+		// Wrap cells according to the list's width rather than to a fixed number of rows: a positive
+		// visible row count makes JList always fit that many rows, so a viewport in which only one
+		// cell fits would lay all cells out in a single row instead of wrapping them vertically.
+		setVisibleRowCount(0);
 	}
 
 	@Override
@@ -71,7 +75,6 @@ public class DynamicHorizontalWrapList<E> extends DynamicList<E> {
 				// displayed per row - the count must not be zero as it is used as a divisor below.
 				int itemsPerRow = Math.max(1, parentWidth / itemWidth);
 				setFixedCellWidth(itemWidth + ((parentWidth - itemWidth * itemsPerRow)/ itemsPerRow));
-				setVisibleRowCount(getComponentCount() / itemsPerRow);
 			}
 		}
 		

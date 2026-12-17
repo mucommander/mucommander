@@ -287,8 +287,6 @@ public final class UIScaling {
      */
     public static void scaleLookAndFeelFonts() {
         float scaleFactor = getScaleFactor();
-        if (scaleFactor == 1f)
-            return;
 
         float scalingRatio;
         if (UIManager.getLookAndFeel() instanceof FlatLaf) {
@@ -299,12 +297,18 @@ public final class UIScaling {
         }
         else if (isGtkLookAndFeel()) {
             // GTK has already scaled its fonts by the display DPI: its PangoFonts derives their size
-            // from GTK's Xft DPI. Apply only the ratio that GTK has not applied.
+            // from GTK's Xft DPI. Apply only the ratio that GTK has not applied. The ratio is computed
+            // before deciding whether there is anything to do, so that an explicit user scale lower
+            // than GTK's own scaling still compensates for it.
             scalingRatio = scaleFactor / getGtkFontScaleFactor();
         }
         else {
             scalingRatio = scaleFactor;
         }
+
+        // Nothing to do when the scaling the look & feel still needs is the identity
+        if (scalingRatio == 1f)
+            return;
 
         // Use the look & feel's own defaults rather than UIManager.getDefaults(): puts there would go to the
         // user defaults, which outlive a look & feel change and would shadow the new look & feel's fonts
