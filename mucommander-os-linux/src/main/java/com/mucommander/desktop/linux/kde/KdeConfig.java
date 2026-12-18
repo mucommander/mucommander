@@ -78,23 +78,40 @@ public class KdeConfig {
     public static String getValueFromFile(String fileName, String group, String key) {
         List<File> files = findConfigFiles(fileName);
 
-        // Walk from the lowest to the highest precedence so that immutable ("$i") settings, which
-        // can be defined at the key, group or file level, stop any later (higher precedence) file
-        // from overriding the value.
-        String value = null;
+        // As in KConfig, the unlocalized entry and each localized variant of the key are merged
+        // separately across files, and the most specific variant for the current locale is only
+        // selected once all files have been merged: a user's unlocalized value must not discard
+        // a system-wide localized one.
+        //
+        // Files are walked from the lowest to the highest precedence so that immutable ("$i")
+        // settings, which can be defined at the key, group or file level, stop any later (higher
+        // precedence) file from overriding the value.
+        String[] merged = new String[LOCALE_RANKS];
+        boolean[] locked = new boolean[LOCALE_RANKS];
         for (int i = files.size() - 1; i >= 0; i--) {
             File file = files.get(i);
             try {
                 Entry entry = findEntry(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8), group, key);
-                if (entry.value != null)
-                    value = entry.value;
-                if (entry.immutable)
+                for (int rank = 0; rank < LOCALE_RANKS; rank++) {
+                    if (!locked[rank] && entry.values[rank] != null)
+                        merged[rank] = entry.values[rank];
+                }
+                for (int rank = 0; rank < LOCALE_RANKS; rank++) {
+                    if (entry.valueLocked[rank])
+                        locked[rank] = true;
+                }
+                if (entry.lockAll)
                     break;
             } catch (IOException e) {
                 LOGGER.debug("Error while reading KDE configuration file "+file, e);
             }
         }
-        return value;
+
+        for (int rank = LOCALE_RANKS - 1; rank >= 0; rank--) {
+            if (merged[rank] != null)
+                return merged[rank];
+        }
+        return null;
     }
 
     /**
@@ -151,20 +168,27 @@ public class KdeConfig {
             files.add(file);
     }
 
-    /** Result of a lookup in one file: the value (if any) and whether the setting is locked. */
+    /** Number of locale specificity levels, see {@link #localeRank(List)} */
+    private static final int LOCALE_RANKS = 3;
+
+    /** Result of a lookup in one file. */
     private static class Entry {
-        String value;
-        boolean immutable;
-        /** Specificity of the locale of the selected value: 0 if unlocalized, higher is more specific */
-        int rank = -1;
+        /** Value of the key for each locale specificity: 0 if unlocalized, higher is more specific */
+        final String[] values = new String[LOCALE_RANKS];
+        /** Whether each of the values is immutable, in which case it cannot be replaced */
+        final boolean[] valueLocked = new boolean[LOCALE_RANKS];
+        /** Whether the group or the file is immutable, which locks all the variants of the key */
+        boolean lockAll;
     }
 
     private static Entry findEntry(List<String> lines, String group, String key) {
         // As in KConfig, later definitions override earlier ones, and a group may appear several
-        // times in a file: scan the whole file and keep the last matching value.
+        // times in a file: scan the whole file and keep the last value of each locale variant.
         Entry entry = new Entry();
         boolean inGroup = false;
         boolean seenGroup = false;
+        boolean fileLocked = false;
+        boolean groupLocked = false;
         for (String line : lines) {
             List<String> header = parseHeader(line);
             if (header != null) {
@@ -175,14 +199,17 @@ public class KdeConfig {
 
                 if (nameEnd == 0) {
                     // "[$i]" before any group locks the whole file
-                    if (!seenGroup && immutable)
-                        entry.immutable = true;
+                    if (!seenGroup && immutable) {
+                        entry.lockAll = true;
+                        fileLocked = true;
+                    }
                     inGroup = false;
                 } else {
                     seenGroup = true;
                     inGroup = group.equals(String.join("\u001d", header.subList(0, nameEnd)));
-                    if (inGroup && immutable)
-                        entry.immutable = true;
+                    groupLocked = inGroup && immutable;
+                    if (groupLocked)
+                        entry.lockAll = true;
                 }
                 continue;
             }
@@ -199,14 +226,24 @@ public class KdeConfig {
                 if (rank < 0)
                     continue; // entry for another locale
 
-                // Entries for the current locale win over unlocalized ones, more specific locales
-                // over less specific ones, and the last definition wins among equals.
-                if (rank >= entry.rank) {
-                    entry.value = line.substring(equals + 1).trim();
-                    entry.rank = rank;
+                // An immutable definition (of the key, its group or the file) is final: later
+                // ones cannot replace it.
+                if (entry.valueLocked[rank])
+                    continue;
+
+                // Updating an existing unlocalized entry invalidates the localized values defined
+                // before the update (as KConfig does), unless they are immutable; a localized
+                // definition that follows the update is preserved.
+                if (rank == 0 && entry.values[0] != null) {
+                    for (int r = 1; r < LOCALE_RANKS; r++) {
+                        if (!entry.valueLocked[r])
+                            entry.values[r] = null;
+                    }
                 }
-                if (hasImmutableOption(options))
-                    entry.immutable = true;
+
+                // The last definition wins among the definitions with the same locale
+                entry.values[rank] =line.substring(equals + 1).trim();
+                entry.valueLocked[rank] = fileLocked || groupLocked || hasImmutableOption(options);
             }
         }
         return entry;
