@@ -21,8 +21,8 @@ package com.mucommander.commons.util.ui.dialog;
 import java.awt.Component;
 import java.awt.Dialog;
 import java.awt.Dimension;
+import java.awt.EventQueue;
 import java.awt.Frame;
-import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
@@ -36,6 +36,7 @@ import javax.swing.InputMap;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JPanel;
+import javax.swing.Timer;
 import javax.swing.KeyStroke;
 import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
@@ -198,31 +199,8 @@ public class FocusDialog extends JDialog implements WindowListener {
         // Apply the maximum dimensions (if any) first. This only shrinks the dialog, so a maximum
         // that already fits the screen is left unchanged, while a maximum that exceeds the screen
         // (e.g. an unbounded height) still cannot push the dialog off-screen.
-        if(maximumDimension!=null) {
-            Dimension max = DialogToolkit.scale(maximumDimension);
-            int widthBefore = getWidth();
-            DialogToolkit.fitToMaxDimension(this, max);
-
-            // Narrowing the dialog makes wrapping components (e.g. multi-line labels) use more lines
-            // than the preferred size computed by super.pack() accounted for: lay the content out at
-            // the new width and grow the height accordingly, otherwise the bottom components (such
-            // as the buttons) end up cut off. The height is only ever increased, so that dialogs keep
-            // the room that their minimum height gives them.
-            if(getWidth()<widthBefore) {
-                // Wrapping may need a couple of passes to settle as nested containers get resized
-                for(int i=0; i<3; i++) {
-                    // Layout managers cache the preferred sizes of their components: drop them,
-                    // so that they are recomputed for the new width
-                    invalidateRecursively(this);
-                    validate();
-                    int preferredHeight = Math.min(getPreferredSize().height, max.height);
-                    if(preferredHeight<=getHeight())
-                        break;
-                    setSize(getWidth(), preferredHeight);
-                }
-                validate();
-            }
-        }
+        if(maximumDimension!=null)
+            DialogToolkit.fitToMaxDimension(this, DialogToolkit.scale(maximumDimension));
 
         // Minimum dimensions are not scaled: they are lower bounds that scaled content already exceeds,
         // and scaling them would leave dialogs with too much empty space.
@@ -243,24 +221,49 @@ public class FocusDialog extends JDialog implements WindowListener {
         pack();
         positionDialog();
 
-        // The size of the window decorations (title bar, borders) is only known for sure once the window
-        // is displayed, on some platforms (e.g. X11 window managers): a dialog that was packed with
-        // insets that turn out smaller than the actual ones ends up with a content area that is too
-        // small, which cuts off the components at the bottom (such as the buttons). Pack it again
-        // in that case, now that the actual insets are known.
-        final Insets packedInsets = getInsets();
+        // What the dialog needs can change once it is actually displayed: the size of the window decorations
+        // (title bar, borders) is only known for sure at that point on some platforms (e.g. X11 window
+        // managers), and look and feel provided decorations (e.g. FlatLaf's title bar) may only be set up
+        // then. A dialog packed before that ends up with a content area that is too small, which cuts off the
+        // components at the bottom (such as the buttons). Pack it again in that case.
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowOpened(WindowEvent e) {
                 removeWindowListener(this);
-                if(!getInsets().equals(packedInsets)) {
-                    pack();
-                    positionDialog();
+                packAgainIfTooSmall();
+
+                // The window manager may only report the size of the decorations some time after the window
+                // is displayed: check again a few times
+                EventQueue.invokeLater(FocusDialog.this::packAgainIfTooSmall);
+                for(int delay : new int[] {100, 300, 1000}) {
+                    Timer timer = new Timer(delay, event -> packAgainIfTooSmall());
+                    timer.setRepeats(false);
+                    timer.start();
                 }
             }
         });
 
         setVisible(true);
+    }
+
+    /**
+     * Packs this dialog again if it is smaller than what its content requires, and locates it again.
+     */
+    private void packAgainIfTooSmall() {
+        if(!isShowing())
+            return;
+
+        // Layout managers cache the preferred sizes: make sure that the current state is used
+        invalidateRecursively(this);
+        validate();
+
+        Dimension preferredSize = getPreferredSize();
+        LOGGER.debug("Checking size of dialog '"+getTitle()+"': size="+getSize()+", preferred size="+preferredSize+", insets="+getInsets());
+        if(getWidth()<preferredSize.width || getHeight()<preferredSize.height) {
+            LOGGER.debug("Dialog '"+getTitle()+"' is too small for its content, packing it again");
+            pack();
+            positionDialog();
+        }
     }
 
     /**
