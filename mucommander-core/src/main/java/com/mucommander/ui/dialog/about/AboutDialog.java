@@ -29,6 +29,7 @@ import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.main.MainFrame;
 import com.mucommander.ui.theme.Theme;
 import com.mucommander.ui.theme.ThemeManager;
+import com.mucommander.ui.theme.UIScaling;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -216,7 +217,7 @@ public class AboutDialog extends FocusDialog implements ActionListener {
 
         textPanel =
                 new JScrollPane(text, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        textPanel.getViewport().setPreferredSize(new Dimension((int) text.getPreferredSize().getWidth(), 300));
+        textPanel.getViewport().setPreferredSize(new Dimension((int) text.getPreferredSize().getWidth(), UIScaling.scale(300)));
 
         return textPanel;
     }

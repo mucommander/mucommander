@@ -72,6 +72,7 @@ import com.mucommander.ui.main.tree.FoldersTreePanel;
 import com.mucommander.ui.quicklist.QuickList;
 import com.mucommander.ui.quicklist.QuickListContainer;
 import com.mucommander.ui.tabs.ActiveTabListener;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * Folder pane that contains the table that displays the contents of the current directory and allows navigation, the
@@ -160,7 +161,7 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
             c.weightx = 1;
             c.gridx = 1;
             // Add some space between drive button and location combo box (none by default)
-            c.insets = new Insets(0, 4, 0, 0);
+            c.insets = UIScaling.scale(new Insets(0, 4, 0, 0));
             locationPanel.add(locationBar, c);
             disableCtrlFocusTraversalKeys(locationTextField);
             registerCycleThruFolderPanelAction(locationTextField);
@@ -489,7 +490,7 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
 	        foldersTreePanel.setVisible(treeVisible);
 	        // hide completely divider if a tree isn't visible
 	        treeSplitPane.setDividerLocation(treeVisible ? oldTreeWidth : 0);
-	        treeSplitPane.setDividerSize(treeVisible ? 5 : 0);
+	        treeSplitPane.setDividerSize(treeVisible ? UIScaling.scale(5) : 0);
 	        if (treeVisible) {
 	            foldersTreePanel.requestFocus();
 	        }

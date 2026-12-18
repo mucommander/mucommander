@@ -17,6 +17,9 @@
 
 package com.mucommander.ui.theme;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.awt.Color;
 import java.awt.Font;
 import java.util.WeakHashMap;
@@ -28,7 +31,7 @@ import java.util.WeakHashMap;
  * @author Mariusz Jakubowski
  */
 public class ThemeCache implements ThemeListener {
-    
+
     // - Color definitions -----------------------------------------------------------
     // -------------------------------------------------------------------------------
     public static Color[][][] foregroundColors;
@@ -373,5 +376,5 @@ public class ThemeCache implements ThemeListener {
      	}
     	fireFontChanged(event);
     }
-	
+
 }

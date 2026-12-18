@@ -59,6 +59,7 @@ import com.mucommander.ui.main.toolbar.ToolBarIO;
 import com.mucommander.utils.MuLogging;
 
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 
 /**
  * The graphical application.
@@ -446,13 +447,17 @@ public class Application {
                 // Initialize the SwingFileIconProvider from the main thread, see method Javadoc for an explanation on why
                 // we do this now
                 SwingFileIconProvider.forceInit();
-                setFileIconsScaleFactor();
                 setSystemIconsPolicy();
             });
 
             long pre = System.currentTimeMillis();
             executor.shutdown();
             executor.awaitTermination(1, TimeUnit.MINUTES);
+
+            // The UI scale must be applied after the desktop has been initialized, as the scale factor
+            // is derived from the desktop adapter
+            setFileIconsScaleFactor();
+            com.mucommander.ui.main.WindowManager.refreshUIScale();
 
             // Register actions
             printStartupMessage(splashScreenProvider, "Registering actions...");

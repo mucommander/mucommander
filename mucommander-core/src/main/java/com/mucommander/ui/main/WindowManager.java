@@ -22,13 +22,18 @@ import com.mucommander.commons.conf.ConfigurationEvent;
 import com.mucommander.commons.conf.ConfigurationListener;
 import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.commons.runtime.OsVersion;
+import com.mucommander.commons.util.ui.dialog.DialogToolkit;
 import com.mucommander.conf.MuConfigurations;
 import com.mucommander.conf.MuPreference;
 import com.mucommander.conf.MuPreferences;
 import com.mucommander.extension.ExtensionManager;
 import com.mucommander.preload.PreloadedJFrame;
+import com.mucommander.ui.icon.FileIcons;
 import com.mucommander.ui.main.commandbar.CommandBar;
 import com.mucommander.ui.main.frame.MainFrameBuilder;
+import com.mucommander.ui.theme.Theme;
+import com.mucommander.ui.theme.ThemeManager;
+import com.mucommander.ui.theme.UIScaling;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -74,6 +79,9 @@ public class WindowManager implements WindowListener, ConfigurationListener {
 
     private static final WindowManager instance = new WindowManager();
 
+    /** Name of the {@link UIManager} property that changes when the look &amp; feel is (re)installed */
+    private static final String LOOK_AND_FEEL_PROPERTY = "lookAndFeel";
+
     // - Initialization ---------------------------------------------------------
     // --------------------------------------------------------------------------
     /**
@@ -115,7 +123,20 @@ public class WindowManager implements WindowListener, ConfigurationListener {
 
         if(lnfName == null)
             LOGGER.debug("Could load look'n feel from preferences");
-        
+
+        updateUIScale();
+
+        // FlatLaf reloads the look & feel automatically when the system font or DPI changes (e.g.
+        // when the desktop scaling is changed at runtime). That path reinstalls the look & feel's
+        // defaults and fires a "lookAndFeel" property change with the same old and new value on
+        // the EDT, without going through #setLookAndFeel, so the scaling-dependent state must be
+        // refreshed here as well.
+        UIManager.addPropertyChangeListener(event -> {
+            if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName())
+                    && event.getOldValue() == event.getNewValue())
+                runOnEventDispatchThread(this::updateUIScale);
+        });
+
         MuConfigurations.addPreferencesListener(this);
 
         if (!additionalLafsLoaded) {    // defer loading other LAFs
@@ -282,6 +303,7 @@ public class WindowManager implements WindowListener, ConfigurationListener {
             var currentLaF = UIManager.getLookAndFeel();
             try {
                 if (currentLaF == null || !lnfName.equals(currentLaF.getClass().getName())) {
+                    UIScaling.resetLookAndFeelFontScaling();
                     UIManager.setLookAndFeel(lnfName);
                 }
             } catch (UnsupportedLookAndFeelException e) {
@@ -302,6 +324,8 @@ public class WindowManager implements WindowListener, ConfigurationListener {
             // Restores the contextual ClassLoader.
             currentThread.setContextClassLoader(oldLoader);
 
+            updateUIScale();
+
             mainFrames.forEach(MainFrame::updateFileTablesHeaderRenderer);
             mainFrames.forEach(e -> {
                 SwingUtilities.updateComponentTreeUI(e.getJFrame());
@@ -309,6 +333,56 @@ public class WindowManager implements WindowListener, ConfigurationListener {
         } catch(Throwable e) {
             LOGGER.debug("Exception caught", e);
         }
+    }
+
+    private static String getLookAndFeelClassName() {
+        LookAndFeel lookAndFeel = UIManager.getLookAndFeel();
+        return lookAndFeel == null ? null : lookAndFeel.getClass().getName();
+    }
+
+    /**
+     * Runs the given task on the event dispatch thread, immediately if already on it.
+     */
+    private static void runOnEventDispatchThread(Runnable runnable) {
+        if (SwingUtilities.isEventDispatchThread())
+            runnable.run();
+        else
+            SwingUtilities.invokeLater(runnable);
+    }
+
+    /**
+     * Applies the current UI scale factor to the look &amp; feel fonts (for look &amp; feels that do not
+     * scale them themselves, such as Metal) and to dialogs, whose size constraints and insets are
+     * expressed in unscaled pixels.
+     */
+    private void updateUIScale() {
+        UIScaling.scaleLookAndFeelFonts();
+        // The UI scale factor may change without a theme font event being fired (e.g. when the look
+        // & feel changes while the theme explicitly sets a font), so refresh the cached fonts and
+        // notify their listeners explicitly. The file table, status bar, text editor and location
+        // bar all cache the theme font they were last notified of, so each of them must be refreshed.
+        ThemeManager.refreshCurrentFont(Theme.FILE_TABLE_FONT);
+        ThemeManager.refreshCurrentFont(Theme.STATUS_BAR_FONT);
+        ThemeManager.refreshCurrentFont(Theme.EDITOR_FONT);
+        ThemeManager.refreshCurrentFont(Theme.LOCATION_BAR_FONT);
+        // The user-chosen icon scale is stored raw in FileIcons; recompute the effective icon dimension
+        // so that file icons use the UI scale established after the look & feel has been installed.
+        FileIcons.refreshIconDimension();
+        // File tables derive their row height from the icon dimension, so tables that already exist must
+        // recalculate it, consistently with the TABLE_ICON_SCALE and FILE_TABLE_FONT update paths.
+        mainFrames.forEach(MainFrame::updateFileTablesRowHeight);
+        // Register a supplier rather than copying the current value: the scale factor may change
+        // at runtime (e.g. FlatLaf recomputes its user scale factor on look & feel and font
+        // changes), and dialogs opened afterwards must use the current one.
+        DialogToolkit.setScaleFactorSupplier(UIScaling::getScaleFactor);
+    }
+
+    /**
+     * Re-applies the current UI scale after the look &amp; feel has been set outside of this class
+     * (e.g. the default look &amp; feel installed on first boot).
+     */
+    public static void refreshUIScale() {
+        instance.updateUIScale();
     }
 
 

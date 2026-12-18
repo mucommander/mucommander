@@ -36,6 +36,7 @@ import com.mucommander.ui.chooser.PreviewLabel;
 import com.mucommander.ui.dialog.pref.PreferencesDialog;
 import com.mucommander.ui.dialog.pref.PreferencesPanel;
 import com.mucommander.ui.theme.ThemeData;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * Base class for theme editor panels.
@@ -142,8 +143,11 @@ abstract class ThemeEditorPanel extends PreferencesPanel {
      * @param fontId identifier of the font this chooser will be editing.
      */
     protected FontChooser createFontChooser(int fontId) {
-        // Initialises the font chooser.
-        FontChooser fontChooser = new FontChooser(themeData.getFont(fontId));
+        // Initialises the font chooser. The chooser works with logical sizes: default fonts provided by
+        // the look & feel are scaled to the current UI scale, so convert them back. Theme fonts set by
+        // the user are already logical and are left untouched. Scaling is applied to previews only, so
+        // changing just the style does not store a scaled size.
+        FontChooser fontChooser = new FontChooser(UIScaling.unscale(themeData.getFont(fontId)));
         fontChooser.setBorder(BorderFactory.createTitledBorder(Translator.get("theme_editor.font")));
         ChangeListener listener = new ThemeFontChooserListener(themeData, fontId, parent);
         fontChooser.addChangeListener(listener);
@@ -168,7 +172,7 @@ abstract class ThemeEditorPanel extends PreferencesPanel {
         if (fontChooser!=null) {
             ChangeListener listener;
             fontChooser.addChangeListener(listener = new PreviewFontChooserListener(previewComponent));
-            previewComponent.setFont(fontChooser.getCurrentFont());
+            previewComponent.setFont(UIScaling.scale(fontChooser.getCurrentFont()));
 
             // Hold a reference to this listener to prevent garbage collection
             listenerReferences.add(listener);
@@ -324,6 +328,6 @@ abstract class ThemeEditorPanel extends PreferencesPanel {
         /**
          * Updates the preview component.
          */
-        public void stateChanged(ChangeEvent event) {preview.setFont(((FontChooser)event.getSource()).getCurrentFont());}
+        public void stateChanged(ChangeEvent event) {preview.setFont(UIScaling.scale(((FontChooser)event.getSource()).getCurrentFont()));}
     }
 }

@@ -33,6 +33,7 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 
 import com.mucommander.commons.util.ui.button.ButtonChoicePanel;
+import com.mucommander.commons.util.ui.dialog.DialogToolkit;
 import com.mucommander.commons.util.ui.dialog.FocusDialog;
 import com.mucommander.commons.util.ui.layout.YBoxPanel;
 import com.mucommander.job.ui.DialogResult;
@@ -110,7 +111,12 @@ public class QuestionDialog extends FocusDialog implements DialogResult {
         this.actionChoices.addAll(actionChoices);
 
         // Sets minimum and maximum dimensions for this dialog
-        setMinimumSize(MINIMUM_DIALOG_DIMENSION);
+        // Only the width is scaled: the width of the wrapped message text is derived from the minimum width,
+        // so an unscaled minimum would leave the dialog too narrow for the scaled font, whereas the minimum
+        // height is merely a lower bound that the scaled content already exceeds and scaling it would leave
+        // the dialog with too much empty space
+        setMinimumSize(new Dimension(DialogToolkit.scale(MINIMUM_DIALOG_DIMENSION.width),
+                                     MINIMUM_DIALOG_DIMENSION.height));
         setMaximumSize(MAXIMUM_DIALOG_DIMENSION);
 
         mainPanel = new YBoxPanel();

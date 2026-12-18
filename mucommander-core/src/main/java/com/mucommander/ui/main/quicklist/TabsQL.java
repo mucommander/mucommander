@@ -49,7 +49,7 @@ public class TabsQL extends QuickListWithIcons<FileTableTab> {
 	private TabFactory<FileTableTab, FileTableTab> tabsFactory = new PrintableFileTableTabFactory();
 	
 	Icon lockedTabIcon = IconManager.getIcon(IconManager.COMMON_ICON_SET, FileTableTabHeader.LOCKED_ICON_NAME);
-	Icon unlockedTabIcon = new EmptyIcon(8, 9);
+	Icon unlockedTabIcon = new EmptyIcon(lockedTabIcon.getIconWidth(), lockedTabIcon.getIconHeight());
 	
 	public TabsQL(FolderPanel folderPanel) {
 		super(folderPanel, ActionProperties.getActionLabel(ActionType.ShowTabsQL), Translator.get("tabs_quick_list.empty_message"));

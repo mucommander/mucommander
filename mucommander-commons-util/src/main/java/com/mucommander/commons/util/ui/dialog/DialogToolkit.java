@@ -28,7 +28,9 @@ import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.ActionListener;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.function.DoubleSupplier;
 
 import javax.swing.JButton;
 import javax.swing.JOptionPane;
@@ -46,6 +48,44 @@ import com.mucommander.commons.util.ui.helper.ScreenServices;
  * @author Maxence Bernard
  */
 public class DialogToolkit {
+
+    /**
+     * Supplier of the factor by which dialogs' size constraints and insets should be scaled, set by
+     * the UI layer. It is evaluated on each use so that dialogs created after the UI scale changes
+     * use the current factor.
+     */
+    private static volatile DoubleSupplier scaleFactorSupplier = () -> 1d;
+
+    /**
+     * Sets the supplier of the factor by which dialogs' size constraints and insets should be scaled,
+     * so that dialogs honor HiDPI displays and look &amp; feel scaling.
+     * <p>
+     * The supplier is evaluated on each use rather than its value being copied, so that dialogs
+     * opened after the UI scale changes pick up the new factor.
+     * </p>
+     *
+     * @param scaleFactorSupplier supplier of the scale factor, must not be <code>null</code>
+     */
+    public static void setScaleFactorSupplier(DoubleSupplier scaleFactorSupplier) {
+        if (scaleFactorSupplier != null)
+            DialogToolkit.scaleFactorSupplier = scaleFactorSupplier;
+    }
+
+    /**
+     * Scales the given value by the dialogs' current scale factor.
+     */
+    public static int scale(int value) {
+        return (int)Math.round(value * scaleFactorSupplier.getAsDouble());
+    }
+
+    /**
+     * Scales the given dimension by the dialogs' scale factor.
+     */
+    public static Dimension scale(Dimension dimension) {
+        if (dimension == null)
+            return null;
+        return new Dimension(scale(dimension.width), scale(dimension.height));
+    }
 
     public static boolean fitToMinDimension(Window window, Dimension minD) {
         return fitToDimension(window, minD, true);
@@ -148,7 +188,7 @@ public class DialogToolkit {
      * Creates an OK panel using the given button, and register the given listener for button actions.
      */
     public static JPanel createOKPanel(JButton okButton, JRootPane rootPane, ActionListener actionListener) {
-        return createButtonPanel(Arrays.asList(okButton), rootPane, actionListener);
+        return createButtonPanel(Collections.singletonList(okButton), rootPane, actionListener);
     }
 
     /**

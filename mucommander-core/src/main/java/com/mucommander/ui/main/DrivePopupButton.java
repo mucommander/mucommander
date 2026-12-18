@@ -73,6 +73,7 @@ import com.mucommander.ui.event.LocationListener;
 import com.mucommander.ui.icon.CustomFileIconProvider;
 import com.mucommander.ui.icon.FileIcons;
 import com.mucommander.ui.icon.IconManager;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * <code>DrivePopupButton</code> is a button which, when clicked, pops up a menu with a list of volumes items that be
@@ -147,7 +148,7 @@ public class DrivePopupButton extends PopupButton implements BookmarkListener, C
         MuConfigurations.addPreferencesListener(this);
 
         if (OsFamily.MAC_OS.isCurrent()) {
-            setMargin(new Insets(1, 1, 1, 1));
+            setMargin(UIScaling.scale(new Insets(1, 1, 1, 1)));
             putClientProperty("JComponent.sizeVariant", "small");
             putClientProperty("JButton.buttonType", "textured");
         }

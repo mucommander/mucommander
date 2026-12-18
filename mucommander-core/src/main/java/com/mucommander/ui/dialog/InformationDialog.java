@@ -26,6 +26,7 @@ import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.io.PrintWriter;
+import java.lang.reflect.InvocationTargetException;
 import java.io.StringWriter;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
@@ -38,6 +39,10 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.mucommander.commons.util.ui.dialog.DialogToolkit;
 import com.mucommander.commons.util.ui.dialog.FocusDialog;
@@ -64,6 +69,8 @@ import com.mucommander.ui.layout.InformationPane;
  * @author Maxence Bernard
  */
 public class InformationDialog {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(InformationDialog.class);
 
     /** Minimum dialog size */
     private static final Dimension MIN_DIALOG_SIZE = new Dimension(360, 0);
@@ -209,6 +216,23 @@ public class InformationDialog {
      * @param throwable exception for which to show the stack trace, <code>null</code> for none.
      */
     public static void showDialog(int dialogType, Component parentComponent, String title, String message, String captionMessage, Throwable throwable) {
+        // Swing components must be created, laid out and shown on the event dispatch thread. Doing it from
+        // another thread (e.g. a thread that failed to browse a folder) races with the layout events that
+        // are dispatched on the EDT, which results in a dialog whose size varies and may cut off its buttons.
+        // As the dialog is modal, wait for it to be closed in order to keep the blocking behavior.
+        if(!SwingUtilities.isEventDispatchThread()) {
+            try {
+                SwingUtilities.invokeAndWait(() -> showDialog(dialogType, parentComponent, title, message, captionMessage, throwable));
+            }
+            catch(InvocationTargetException e) {
+                LOGGER.debug("Error while displaying information dialog", e);
+            }
+            catch(InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return;
+        }
+
         Window owner = DialogToolkit.getWindowForComponent(parentComponent);
 
         final FocusDialog dialog;
@@ -217,7 +241,7 @@ public class InformationDialog {
         else
             dialog = new FocusDialog((Dialog)owner, title, parentComponent);
 
-        dialog.setMinimumSize(MIN_DIALOG_SIZE);
+        dialog.setMinimumSize(DialogToolkit.scale(MIN_DIALOG_SIZE));
         dialog.setMaximumSize(MAX_DIALOG_SIZE);
 
         YBoxPanel mainPanel = new YBoxPanel();
