@@ -22,9 +22,11 @@ import java.awt.Component;
 import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.Frame;
+import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowListener;
 
@@ -179,6 +181,14 @@ public class FocusDialog extends JDialog implements WindowListener {
     }
 
 
+    private static void invalidateRecursively(Component component) {
+        component.invalidate();
+        if(component instanceof java.awt.Container) {
+            for(Component child : ((java.awt.Container)component).getComponents())
+                invalidateRecursively(child);
+        }
+    }
+
     /**
      * Overrides Window.pack() to take into account minimum and maximum dialog size (if specified).
      */
@@ -188,8 +198,31 @@ public class FocusDialog extends JDialog implements WindowListener {
         // Apply the maximum dimensions (if any) first. This only shrinks the dialog, so a maximum
         // that already fits the screen is left unchanged, while a maximum that exceeds the screen
         // (e.g. an unbounded height) still cannot push the dialog off-screen.
-        if(maximumDimension!=null)
-            DialogToolkit.fitToMaxDimension(this, DialogToolkit.scale(maximumDimension));
+        if(maximumDimension!=null) {
+            Dimension max = DialogToolkit.scale(maximumDimension);
+            int widthBefore = getWidth();
+            DialogToolkit.fitToMaxDimension(this, max);
+
+            // Narrowing the dialog makes wrapping components (e.g. multi-line labels) use more lines
+            // than the preferred size computed by super.pack() accounted for: lay the content out at
+            // the new width and grow the height accordingly, otherwise the bottom components (such
+            // as the buttons) end up cut off. The height is only ever increased, so that dialogs keep
+            // the room that their minimum height gives them.
+            if(getWidth()<widthBefore) {
+                // Wrapping may need a couple of passes to settle as nested containers get resized
+                for(int i=0; i<3; i++) {
+                    // Layout managers cache the preferred sizes of their components: drop them,
+                    // so that they are recomputed for the new width
+                    invalidateRecursively(this);
+                    validate();
+                    int preferredHeight = Math.min(getPreferredSize().height, max.height);
+                    if(preferredHeight<=getHeight())
+                        break;
+                    setSize(getWidth(), preferredHeight);
+                }
+                validate();
+            }
+        }
 
         // Minimum dimensions are not scaled: they are lower bounds that scaled content already exceeds,
         // and scaling them would leave dialogs with too much empty space.
@@ -208,7 +241,33 @@ public class FocusDialog extends JDialog implements WindowListener {
      */
     public void showDialog() {
         pack();
+        positionDialog();
 
+        // The size of the window decorations (title bar, borders) is only known for sure once the window
+        // is displayed, on some platforms (e.g. X11 window managers): a dialog that was packed with
+        // insets that turn out smaller than the actual ones ends up with a content area that is too
+        // small, which cuts off the components at the bottom (such as the buttons). Pack it again
+        // in that case, now that the actual insets are known.
+        final Insets packedInsets = getInsets();
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowOpened(WindowEvent e) {
+                removeWindowListener(this);
+                if(!getInsets().equals(packedInsets)) {
+                    pack();
+                    positionDialog();
+                }
+            }
+        });
+
+        setVisible(true);
+    }
+
+    /**
+     * Locates this dialog on the screen: centered on the component it is relative to, or on the screen if there
+     * is none.
+     */
+    private void positionDialog() {
         if (locationRelativeComp == null) {
             DialogToolkit.centerOnScreen(this);
         } else {
@@ -226,7 +285,6 @@ public class FocusDialog extends JDialog implements WindowListener {
 
             setLocation(x, y);
         }
-        setVisible(true);
     }
 
     ////////////////////////////
