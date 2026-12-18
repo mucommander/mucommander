@@ -92,6 +92,16 @@ public class KdeConfig {
             File file = files.get(i);
             try {
                 Entry entry = findEntry(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8), group, key);
+                // Replacing an existing unlocalized entry invalidates the localized values inherited
+                // from the lower-precedence files (as KConfig does), unless they are immutable.
+                // Inserting an unlocalized entry that was absent preserves them, and so do the
+                // localized values defined by this file, which are applied below.
+                if (!locked[0] && entry.values[0] != null && merged[0] != null) {
+                    for (int rank = 1; rank < LOCALE_RANKS; rank++) {
+                        if (!locked[rank])
+                            merged[rank] = null;
+                    }
+                }
                 for (int rank = 0; rank < LOCALE_RANKS; rank++) {
                     if (!locked[rank] && entry.values[rank] != null)
                         merged[rank] = entry.values[rank];
@@ -242,7 +252,7 @@ public class KdeConfig {
                 }
 
                 // The last definition wins among the definitions with the same locale
-                entry.values[rank] =line.substring(equals + 1).trim();
+                entry.values[rank] = line.substring(equals + 1).trim();
                 entry.valueLocked[rank] = fileLocked || groupLocked || hasImmutableOption(options);
             }
         }
