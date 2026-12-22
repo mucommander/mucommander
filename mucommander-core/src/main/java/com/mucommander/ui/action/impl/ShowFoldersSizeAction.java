@@ -1,6 +1,5 @@
 /*
  * This file is part of muCommander, http://www.mucommander.com
- * Copyright (C) 2014-2016 Oleg Trifonov
  *
  * muCommander is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
