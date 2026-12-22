@@ -21,9 +21,12 @@ package com.mucommander.commons.util.ui.dialog;
 import java.awt.Component;
 import java.awt.Dialog;
 import java.awt.Dimension;
+import java.awt.EventQueue;
 import java.awt.Frame;
+import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowListener;
 
@@ -33,6 +36,7 @@ import javax.swing.InputMap;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JPanel;
+import javax.swing.Timer;
 import javax.swing.KeyStroke;
 import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
@@ -42,6 +46,7 @@ import org.slf4j.LoggerFactory;
 
 import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.commons.util.ui.helper.FocusRequester;
+import com.mucommander.commons.util.ui.helper.ScreenServices;
 
 
 /**
@@ -91,7 +96,8 @@ public class FocusDialog extends JDialog implements WindowListener {
         setLocationRelativeTo(locationRelativeComp);
 
         JPanel contentPane = (JPanel)getContentPane();
-        contentPane.setBorder(new EmptyBorder(6, 8, 6, 8));
+        contentPane.setBorder(new EmptyBorder(DialogToolkit.scale(6), DialogToolkit.scale(8),
+                DialogToolkit.scale(6), DialogToolkit.scale(8)));
         setResizable(true);
 
         // Important: dispose (release resources) window on close, default is HIDE_ON_CLOSE
@@ -176,19 +182,36 @@ public class FocusDialog extends JDialog implements WindowListener {
     }
 
 
+    private static void invalidateRecursively(Component component) {
+        component.invalidate();
+        if(component instanceof java.awt.Container) {
+            for(Component child : ((java.awt.Container)component).getComponents())
+                invalidateRecursively(child);
+        }
+    }
+
     /**
      * Overrides Window.pack() to take into account minimum and maximum dialog size (if specified).
      */
     @Override
     public void pack()  {
         super.pack();
+        // Apply the maximum dimensions (if any) first. This only shrinks the dialog, so a maximum
+        // that already fits the screen is left unchanged, while a maximum that exceeds the screen
+        // (e.g. an unbounded height) still cannot push the dialog off-screen.
         if(maximumDimension!=null)
-            DialogToolkit.fitToMaxDimension(this, maximumDimension);
-        else
-            DialogToolkit.fitToScreen(this);
+            DialogToolkit.fitToMaxDimension(this, DialogToolkit.scale(maximumDimension));
 
+        // Minimum dimensions are not scaled: they are lower bounds that scaled content already exceeds,
+        // and scaling them would leave dialogs with too much empty space.
         if(minimumDimension!=null)
             DialogToolkit.fitToMinDimension(this, minimumDimension);
+
+        // Constrain to the screen last: callers may have scaled the minimum dimensions, and a scaled
+        // minimum width can exceed the usable screen area (e.g. on a small HiDPI display). In that
+        // case the screen constraint has to win, otherwise the dialog would be displayed off-screen.
+        // When the minimum fits, this leaves the dialog's size unchanged.
+        DialogToolkit.fitToScreen(this);
     }
 
     /**
@@ -196,15 +219,75 @@ public class FocusDialog extends JDialog implements WindowListener {
      */
     public void showDialog() {
         pack();
+        positionDialog();
 
+        // What the dialog needs can change once it is actually displayed: the size of the window decorations
+        // (title bar, borders) is only known for sure at that point on some platforms (e.g. X11 window
+        // managers), and look and feel provided decorations (e.g. FlatLaf's title bar) may only be set up
+        // then. A dialog packed before that ends up with a content area that is too small, which cuts off the
+        // components at the bottom (such as the buttons). Pack it again in that case.
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowOpened(WindowEvent e) {
+                removeWindowListener(this);
+                packAgainIfTooSmall();
+
+                // The window manager may only report the size of the decorations some time after the window
+                // is displayed: check again a few times
+                EventQueue.invokeLater(FocusDialog.this::packAgainIfTooSmall);
+                for(int delay : new int[] {100, 300, 1000}) {
+                    Timer timer = new Timer(delay, event -> packAgainIfTooSmall());
+                    timer.setRepeats(false);
+                    timer.start();
+                }
+            }
+        });
+
+        setVisible(true);
+    }
+
+    /**
+     * Packs this dialog again if it is smaller than what its content requires, and locates it again.
+     */
+    private void packAgainIfTooSmall() {
+        if(!isShowing())
+            return;
+
+        // Layout managers cache the preferred sizes: make sure that the current state is used
+        invalidateRecursively(this);
+        validate();
+
+        Dimension preferredSize = getPreferredSize();
+        LOGGER.debug("Checking size of dialog '"+getTitle()+"': size="+getSize()+", preferred size="+preferredSize+", insets="+getInsets());
+        if(getWidth()<preferredSize.width || getHeight()<preferredSize.height) {
+            LOGGER.debug("Dialog '"+getTitle()+"' is too small for its content, packing it again");
+            pack();
+            positionDialog();
+        }
+    }
+
+    /**
+     * Locates this dialog on the screen: centered on the component it is relative to, or on the screen if there
+     * is none.
+     */
+    private void positionDialog() {
         if (locationRelativeComp == null) {
             DialogToolkit.centerOnScreen(this);
         } else {
-            setLocation(
-                    locationRelativeComp.getX() + (locationRelativeComp.getWidth() - getWidth()) / 2,
-                    locationRelativeComp.getY() + (locationRelativeComp.getHeight() - getHeight()) / 2);
+            int x = locationRelativeComp.getX() + (locationRelativeComp.getWidth() - getWidth()) / 2;
+            int y = locationRelativeComp.getY() + (locationRelativeComp.getHeight() - getHeight()) / 2;
+
+            // Clamp the location to the usable area of the parent's screen: when the dialog is larger
+            // than its parent, or the parent is close to an edge of the screen, centering it on the
+            // parent would otherwise place (part of) the dialog off-screen. Dialogs that fit keep
+            // their centered location.
+            Rectangle screenBounds = ScreenServices.getFullScreenBounds(
+                    DialogToolkit.getWindowForComponent(locationRelativeComp));
+            x = Math.max(screenBounds.x, Math.min(x, screenBounds.x + screenBounds.width - getWidth()));
+            y = Math.max(screenBounds.y, Math.min(y, screenBounds.y + screenBounds.height - getHeight()));
+
+            setLocation(x, y);
         }
-        setVisible(true);
     }
 
     ////////////////////////////

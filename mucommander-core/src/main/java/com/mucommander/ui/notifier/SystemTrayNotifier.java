@@ -18,10 +18,12 @@
 package com.mucommander.ui.notifier;
 
 import java.awt.Dimension;
+import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.Menu;
 import java.awt.MenuItem;
 import java.awt.PopupMenu;
+import java.awt.RenderingHints;
 import java.awt.SystemTray;
 import java.awt.TrayIcon;
 import java.awt.event.ActionEvent;
@@ -64,12 +66,6 @@ public class SystemTrayNotifier extends AbstractNotifier implements ActionListen
 
     /** Name of the tray icon image */
     private final static String TRAY_ICON_NAME = OsFamily.MAC_OS.isCurrent() ? "macos_menubar_icon.png" : "icon16_8.png";
-
-    /** Width of the muCommander tray icon */
-    private final static int TRAY_ICON_WIDTH = 16;
-
-    /** Height of the muCommander tray icon */
-    private final static int TRAY_ICON_HEIGHT = 16;
 
     /** System tray message types for the different notification types */
     private final static Map<NotificationType, TrayIcon.MessageType> MESSAGE_TYPES;
@@ -121,15 +117,7 @@ public class SystemTrayNotifier extends AbstractNotifier implements ActionListen
             SystemTray systemTray = SystemTray.getSystemTray();
 
             Image iconImage = IconManager.getIcon(IconManager.MUCOMMANDER_ICON_SET, TRAY_ICON_NAME).getImage();
-            Dimension trayIconSize = systemTray.getTrayIconSize();
-            // If the sytem tray icon size is larger than the icon size, center the icon as the default is to display
-            // the icon in the top left corner which is plain ugly
-            if(trayIconSize.width>TRAY_ICON_WIDTH || trayIconSize.height>TRAY_ICON_HEIGHT) {
-                // The buffered image uses ARGB for transparency
-                BufferedImage bi = new BufferedImage(trayIconSize.width, trayIconSize.height, BufferedImage.TYPE_INT_ARGB);
-                bi.getGraphics().drawImage(iconImage, (trayIconSize.width-TRAY_ICON_WIDTH)/2, (trayIconSize.height-TRAY_ICON_HEIGHT)/2, null);
-                iconImage = bi;
-            }
+            iconImage = getTrayIconImage(iconImage, systemTray.getTrayIconSize());
 
             // Create the tray icon and disable image auto-size which shouldn't be used anyway but just in case
             trayIcon = new TrayIcon(iconImage);
@@ -176,6 +164,45 @@ public class SystemTrayNotifier extends AbstractNotifier implements ActionListen
     @Override
     public boolean isEnabled() {
         return trayIcon!=null && isEnabled;
+    }
+
+    /**
+     * Returns the given icon centered in a transparent image of the given tray icon bounds.
+     * <p>
+     * The icon is kept at its natural size when it fits those bounds, so that the system tray does
+     * not place it in the top left corner, and is scaled down (preserving its aspect ratio) when it
+     * is larger than the bounds, so that it is not clipped. This matters when the icon is scaled by
+     * the UI scaling while the tray icon bounds are expressed in logical pixels.
+     * </p>
+     *
+     * @param iconImage    the icon to fit and center
+     * @param trayIconSize the tray icon bounds
+     * @return the icon centered in the tray icon bounds, or the given icon if no adjustment is needed
+     */
+    private static Image getTrayIconImage(Image iconImage, Dimension trayIconSize) {
+        int iconWidth = iconImage.getWidth(null);
+        int iconHeight = iconImage.getHeight(null);
+        if(iconWidth<=0 || iconHeight<=0 || trayIconSize.width<=0 || trayIconSize.height<=0
+                || (trayIconSize.width==iconWidth && trayIconSize.height==iconHeight))
+            return iconImage;
+
+        double fitFactor = Math.min(1d, Math.min((double)trayIconSize.width/iconWidth, (double)trayIconSize.height/iconHeight));
+        int scaledWidth = Math.max(1, (int)Math.round(iconWidth*fitFactor));
+        int scaledHeight = Math.max(1, (int)Math.round(iconHeight*fitFactor));
+
+        // The buffered image uses ARGB for transparency
+        BufferedImage bi = new BufferedImage(trayIconSize.width, trayIconSize.height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = bi.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(iconImage, (trayIconSize.width-scaledWidth)/2, (trayIconSize.height-scaledHeight)/2,
+                    scaledWidth, scaledHeight, null);
+        }
+        finally {
+            g.dispose();
+        }
+
+        return bi;
     }
 
     @Override

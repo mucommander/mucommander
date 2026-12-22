@@ -32,6 +32,7 @@ import com.mucommander.ui.action.MuAction;
 import com.mucommander.ui.button.NonFocusableButton;
 import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.main.MainFrame;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * Button that located in command-bar.
@@ -60,15 +61,15 @@ public class CommandBarButton extends NonFocusableButton implements Configuratio
             putClientProperty("JButton.buttonType", "textured");
         }
         else {
-            setMargin(new Insets(3,4,3,4));
+            setMargin(UIScaling.scale(new Insets(3,4,3,4)));
         }
-        
+
         this.actionId = actionId;
-        
+
         setButtonAction(actionId, mainFrame);
-        
+
         // For Mac OS X whose default minimum width for buttons is enormous
-        setMinimumSize(new Dimension(40, (int) getPreferredSize().getHeight()));
+        setMinimumSize(new Dimension(UIScaling.scale(40), (int) getPreferredSize().getHeight()));
         
         // Listen to configuration changes to reload command bar buttons when icon size has changed
         MuConfigurations.addPreferencesListener(this);

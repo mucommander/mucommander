@@ -19,6 +19,7 @@ package com.mucommander.commons.util.ui.helper;
 
 import java.awt.Dimension;
 import java.awt.Frame;
+import java.awt.GraphicsConfiguration;
 import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.Toolkit;
@@ -61,11 +62,8 @@ public class ScreenServices {
      *              <code>false</code> otherwise.
      */
     public static boolean isInsideUsableScreen(Frame frame, int x, int y) {
-        Insets    screenInsets;
-        Dimension screenSize;
-
-        screenInsets = getScreenInsets(frame);
-        screenSize   = Toolkit.getDefaultToolkit().getScreenSize();
+        Insets screenInsets = getScreenInsets(frame);
+        Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
 
         return (x < 0 || (x >= screenInsets.left && x < screenSize.width - screenInsets.right))
                 && (y < 0 || (y >= screenInsets.top && y < screenSize.height - screenInsets.bottom));
@@ -74,18 +72,19 @@ public class ScreenServices {
 
     /**
      * Returns the maximum dimensions for a full-screen window.
+     * <p>
+     * The bounds are those of the screen the given window is displayed on, rather than those of the
+     * default screen, so that windows on secondary monitors are fitted to the right dimensions.
+     * </p>
      *
      * @param window window who's full screen size should be computed.
      * @return the maximum dimensions for a full-screen window
      */
     public static Rectangle getFullScreenBounds(Window window) {
-        Toolkit   toolkit;
-        Dimension screenSize;
-
-        toolkit    = Toolkit.getDefaultToolkit();
-        screenSize = toolkit.getScreenSize();
-
-        Insets screenInsets = toolkit.getScreenInsets(window.getGraphicsConfiguration());
-        return new Rectangle(screenInsets.left, screenInsets.top, screenSize.width-screenInsets.left-screenInsets.right, screenSize.height-screenInsets.top-screenInsets.bottom);
+        Toolkit toolkit = Toolkit.getDefaultToolkit();
+        GraphicsConfiguration graphicsConfiguration = window.getGraphicsConfiguration();
+        Rectangle screenBounds = graphicsConfiguration.getBounds();
+        Insets screenInsets = toolkit.getScreenInsets(graphicsConfiguration);
+        return new Rectangle(screenBounds.x+screenInsets.left, screenBounds.y+screenInsets.top, screenBounds.width-screenInsets.left-screenInsets.right, screenBounds.height-screenInsets.top-screenInsets.bottom);
     }
 }

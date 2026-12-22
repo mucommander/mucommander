@@ -22,6 +22,7 @@ import com.mucommander.commons.util.ui.dialog.FocusDialog;
 import com.mucommander.translator.Translator;
 import com.mucommander.ui.theme.Theme;
 import com.mucommander.ui.theme.ThemeManager;
+import com.mucommander.ui.theme.UIScaling;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -118,7 +119,7 @@ public class LicenseDialog extends FocusDialog implements ActionListener {
 
         // Sets the scroll policy and preferred dimensions.
         licensePanel = new JScrollPane(license, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        licensePanel.getViewport().setPreferredSize(new Dimension((int)license.getPreferredSize().getWidth(), 400));
+        licensePanel.getViewport().setPreferredSize(new Dimension((int)license.getPreferredSize().getWidth(), UIScaling.scale(400)));
 
         return licensePanel;
     }

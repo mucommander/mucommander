@@ -29,6 +29,7 @@ import com.mucommander.desktop.ActionType;
 import com.mucommander.ui.action.ActionManager;
 import com.mucommander.ui.button.PopupButton;
 import com.mucommander.ui.icon.IconManager;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * TrashPopupButton is a button that allows to interact with the current platform's trash, as returned by
@@ -95,6 +96,6 @@ class TrashPopupButton extends PopupButton {
      */
     @Override
     public Insets getInsets() {
-        return new Insets(2, 2, 2, 2);
+        return UIScaling.scale(new Insets(2, 2, 2, 2));
     }
 }

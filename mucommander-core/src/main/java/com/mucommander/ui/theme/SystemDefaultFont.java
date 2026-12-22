@@ -17,11 +17,15 @@
 
 package com.mucommander.ui.theme;
 
+import javax.swing.UIManager;
 import java.awt.Font;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
-
-import javax.swing.UIManager;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * {@link DefaultFont} implementation that maps to a system value.
@@ -48,6 +52,8 @@ public class SystemDefaultFont extends DefaultFont implements PropertyChangeList
     // -----------------------------------------------------------------------------------------------------------------
     /** Name of the {@link UIManager#getFont(Object)} font property} to query. */
     private String          property;
+    /** All live instances, so that they can be refreshed once look &amp; feel fonts have been scaled. */
+    private static final Set<SystemDefaultFont> INSTANCES = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     /** Current value of the default font. */
     private Font            font;
     /** Used to create instance of the component whose font will be retrieved (in case {@link #property} isn't set). */
@@ -66,6 +72,30 @@ public class SystemDefaultFont extends DefaultFont implements PropertyChangeList
         UIManager.addPropertyChangeListener(this);
         this.property = property;
         this.mapper   = mapper;
+        INSTANCES.add(this);
+    }
+
+    /**
+     * Re-resolves the font of every instance and notifies listeners of changes. To be called after the
+     * look &amp; feel's fonts have been replaced (e.g. scaled by {@link UIScaling}).
+     */
+    static void refreshAll() {
+        List<SystemDefaultFont> fonts;
+        synchronized(INSTANCES) {
+            fonts = new ArrayList<>(INSTANCES);
+        }
+        fonts.forEach(SystemDefaultFont::refresh);
+    }
+
+    private void refresh() {
+        Font oldFont = font;
+
+        // We first set font to null to ensure that the value is refreshed.
+        font = null;
+        font = getFont(null);
+
+        if(!font.equals(oldFont))
+            notifyChange(font);
     }
 
 
@@ -94,19 +124,10 @@ public class SystemDefaultFont extends DefaultFont implements PropertyChangeList
     public void propertyChange(PropertyChangeEvent evt) {
         String name;
 
-        // Monitors changes to both the global look & feel and the target property and react to them if necessary. 
+        // Monitors changes to both the global look & feel and the target property and react to them if necessary.
         name = evt.getPropertyName().toLowerCase();
         if(name.equals("lookandfeel") || name.equalsIgnoreCase(property)) {
-            Font oldFont;
-
-            oldFont = font;
-
-            // We first set font to null to ensure that the value is refreshed.
-            font    = null;
-            font    = getFont(null);
-
-            if(!font.equals(oldFont))
-                notifyChange(font);
+            refresh();
         }
     }
 }
