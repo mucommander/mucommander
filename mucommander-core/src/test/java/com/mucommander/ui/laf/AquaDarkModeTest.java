@@ -79,4 +79,11 @@ public class AquaDarkModeTest {
         assertFalse(AquaDarkMode.isDark(AppearanceMode.LIGHT.toAppleAppearance(), () -> true));
         assertTrue(AquaDarkMode.isDark(AppearanceMode.DARK.toAppleAppearance(), () -> false));
     }
+
+    @Test
+    public void runtimeChangeIsRefusedWithoutNativeSupport() {
+        AquaDarkMode.setNativeAppearanceApplier(null);
+
+        assertFalse(AquaDarkMode.applyAtRuntime(AppearanceMode.DARK));
+    }
 }
