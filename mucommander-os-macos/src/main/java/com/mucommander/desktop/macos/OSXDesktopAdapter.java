@@ -131,6 +131,9 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
             CommandManager.registerDefaultCommand(new Command(CommandManager.CMD_OPENER_ALIAS, CMD_OPENER_COMMAND, CommandType.SYSTEM_COMMAND, null));
 
             new OSXIntegration();
+
+            // Lets the preferences change the appearance without a restart
+            com.mucommander.ui.laf.AquaDarkMode.setNativeAppearanceApplier(MacAppearance::apply);
         }
         catch(CommandException e) {throw new DesktopInitialisationException(e);}
     }

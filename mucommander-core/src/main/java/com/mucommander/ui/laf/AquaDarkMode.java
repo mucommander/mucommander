@@ -24,13 +24,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
+import javax.swing.Timer;
 import javax.swing.UIManager;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.mucommander.conf.AppearanceMode;
+import com.mucommander.ui.main.WindowManager;
 
 /**
  * Workarounds for the built-in macOS Aqua Look and Feel when the application runs with a dark appearance
@@ -60,7 +63,55 @@ public final class AquaDarkMode {
     /** Maximum time to wait for the <code>defaults</code> command that reads the system appearance. */
     private static final long OS_APPEARANCE_TIMEOUT_SECONDS = 2;
 
+    /**
+     * Time given to the Aqua Look and Feel to pick up an appearance change, which AppKit applies asynchronously,
+     * before the components are updated.
+     */
+    private static final int APPEARANCE_SETTLE_MILLIS = 300;
+
+    /** Changes the appearance of the whole application natively; registered by the macOS module. */
+    private static volatile Predicate<AppearanceMode> nativeApplier;
+
+    /** Overrides the appearance the application was started with, once it was changed at runtime. */
+    private static volatile Boolean runtimeDark;
+
     private AquaDarkMode() {
+    }
+
+    /**
+     * Registers the function that changes the appearance of the application while it is running. It is provided by the
+     * macOS module, which is the one that can talk to the native toolkit.
+     *
+     * @param applier applies the given appearance and tells whether it could do so
+     */
+    public static void setNativeAppearanceApplier(Predicate<AppearanceMode> applier) {
+        nativeApplier = applier;
+    }
+
+    /**
+     * Changes the appearance of the running application, without a restart: the native appearance is switched, and
+     * then the workarounds and all the windows are brought in line with it.
+     *
+     * @param mode the appearance to apply
+     * @return <code>false</code> if the appearance cannot be changed at runtime (in which case it takes effect after
+     * a restart), <code>true</code> otherwise
+     */
+    public static boolean applyAtRuntime(AppearanceMode mode) {
+        Predicate<AppearanceMode> applier = nativeApplier;
+        if (applier == null || !applier.test(mode)) {
+            return false;
+        }
+
+        runtimeDark = mode == AppearanceMode.DARK || (mode == AppearanceMode.SYSTEM && osIsDark());
+
+        // AppKit applies the change asynchronously and the Aqua Look and Feel then refreshes its own colors
+        Timer timer = new Timer(APPEARANCE_SETTLE_MILLIS, e -> {
+            install();
+            WindowManager.refreshWindowsUI();
+        });
+        timer.setRepeats(false);
+        timer.start();
+        return true;
     }
 
     /**
@@ -80,7 +131,8 @@ public final class AquaDarkMode {
      * @return <code>true</code> if the workarounds should be applied
      */
     public static boolean isActive() {
-        return isAquaLookAndFeel() && EffectiveAppearance.DARK;
+        Boolean dark = runtimeDark;
+        return isAquaLookAndFeel() && (dark != null ? dark : EffectiveAppearance.DARK);
     }
 
     /**
@@ -154,9 +206,9 @@ public final class AquaDarkMode {
     }
 
     /**
-     * Holds the appearance the application was started with. It cannot change while the application is running, as
-     * the Java runtime reads the <code>apple.awt.application.appearance</code> system property only once, when AWT
-     * is initialized. Resolved lazily so that the system is queried only when it matters.
+     * Holds the appearance the application was started with, which the Java runtime reads from the
+     * <code>apple.awt.application.appearance</code> system property only once, when AWT is initialized. A later
+     * change is tracked by {@link #runtimeDark}. Resolved lazily so that the system is queried only when it matters.
      */
     private static final class EffectiveAppearance {
         static final boolean DARK = resolve();

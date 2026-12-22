@@ -281,6 +281,17 @@ public class WindowManager implements WindowListener, ConfigurationListener {
     }
 
     /**
+     * Updates the UI of every open window (and the header renderers of the file tables) after the Look and Feel or
+     * the appearance changed.
+     */
+    public static void refreshWindowsUI() {
+        instance.mainFrames.forEach(MainFrame::updateFileTablesHeaderRenderer);
+        for (java.awt.Window window : java.awt.Window.getWindows()) {
+            SwingUtilities.updateComponentTreeUI(window);
+        }
+    }
+
+    /**
      * Changes LooknFeel to the given one, updating the UI of each MainFrame.
      *
      * @param lnfName name of the new LooknFeel to use
@@ -320,10 +331,7 @@ public class WindowManager implements WindowListener, ConfigurationListener {
             // Must precede the update of the components, which pick up the UI delegates installed here
             AquaDarkMode.install();
 
-            mainFrames.forEach(MainFrame::updateFileTablesHeaderRenderer);
-            mainFrames.forEach(e -> {
-                SwingUtilities.updateComponentTreeUI(e.getJFrame());
-            });
+            refreshWindowsUI();
         } catch(Throwable e) {
             LOGGER.debug("Exception caught", e);
         }

@@ -71,6 +71,7 @@ import com.mucommander.ui.dialog.pref.theme.ThemeEditorDialog;
 import com.mucommander.ui.icon.FileIcons;
 import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.icon.SpinningDial;
+import com.mucommander.ui.laf.AquaDarkMode;
 import com.mucommander.ui.main.WindowManager;
 import com.mucommander.ui.theme.Theme;
 import com.mucommander.ui.theme.Theme.ThemeType;
@@ -654,9 +655,12 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
             SwingUtilities.updateComponentTreeUI(parent);
         }
 
-        // Appearance (applied when muCommander starts)
+        // Appearance (applied right away when possible, otherwise when muCommander starts)
         if (appearanceModeComboBox != null) {
-            MuConfigurations.getPreferences().setVariable(MuPreference.APPEARANCE_MODE, appearanceModeComboBox.getSelectedItem().toString());
+            AppearanceMode mode = (AppearanceMode) appearanceModeComboBox.getSelectedItem();
+            if (MuConfigurations.getPreferences().setVariable(MuPreference.APPEARANCE_MODE, mode.toString())) {
+                AquaDarkMode.applyAtRuntime(mode);
+            }
         }
 
         // Set ToolBar's icon size
