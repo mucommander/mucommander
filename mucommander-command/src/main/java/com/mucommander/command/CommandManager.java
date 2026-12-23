@@ -208,7 +208,8 @@ public class CommandManager implements CommandBuilder {
     }
 
     private static void setDefaultCommand(Command command) {
-        if (defaultCommand == null && command.getAlias().equals(FILE_OPENER_ALIAS)) {
+        // An equal command doesn't replace the current one, which may be platform specific
+        if (command.getAlias().equals(FILE_OPENER_ALIAS) && !command.equals(defaultCommand)) {
             LOGGER.debug("Registering '" + command.getCommand() + "' as default command.");
             defaultCommand = command;
         }
