@@ -25,6 +25,8 @@ import com.mucommander.desktop.DefaultDesktopAdapter;
 import com.mucommander.desktop.DesktopInitialisationException;
 import com.mucommander.desktop.TrashProvider;
 
+import java.awt.event.MouseEvent;
+
 /**
  * @author Arik Hadas
  */
@@ -51,4 +53,13 @@ abstract class XfceDesktopAdapter extends DefaultDesktopAdapter {
 	public TrashProvider getTrash() {
 	    return new XfceTrashProvider();
 	}
+
+    @Override
+    public boolean isForwardMouseButton(MouseEvent e) {
+        return e.getButton() == 7;
+    }
+    @Override
+    public boolean isBackMouseButton(MouseEvent e) {
+        return e.getButton() == 6;
+    }
 }

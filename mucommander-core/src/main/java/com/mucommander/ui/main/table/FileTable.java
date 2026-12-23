@@ -1407,6 +1407,20 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
                 setRowMarked(rowNum, !tableModel.isRowMarked(rowNum));
             }
         }
+        else if (DesktopManager.isForwardMouseButton(e)){
+            folderPanel.focusTable();
+            MuAction actionForward = ActionManager.getActionInstance(ActionType.GoForward, mainFrame);
+            if (actionForward.isEnabled()) {
+                actionForward.performAction();
+            }
+        }
+        else if (DesktopManager.isBackMouseButton(e)){
+            folderPanel.focusTable();
+            MuAction actionBack = ActionManager.getActionInstance(ActionType.GoBack, mainFrame);
+            if (actionBack.isEnabled()) {
+                actionBack.performAction();
+            }
+        }
     }
 
     public void mouseReleased(MouseEvent e) {
