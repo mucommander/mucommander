@@ -379,6 +379,8 @@ public class Application {
                 }
             });
 
+            // These steps depend on each other and must run in this order: custom commands override the ones
+            // registered by the desktop, and associations refer to registered commands.
             executor.execute(() -> {
                 // Initializes the desktop.
                 try {
@@ -386,9 +388,7 @@ public class Application {
                 } catch (Exception e) {
                     printError("Could not initialize desktop", e, true);
                 }
-            });
 
-            executor.execute(() -> {
                 // Loads custom commands
                 printStartupMessage(splashScreenProvider, "Loading file associations..."); // TODO Localize those messages.....
                 try {
@@ -406,9 +406,7 @@ public class Application {
                     LOGGER.debug("Caught exception", e);
                     // There's really nothing we can do about this...
                 }
-            });
 
-            executor.execute(() -> {
                 try {
                     com.mucommander.command.CommandManager.loadAssociations();
                 } catch (Exception e) {
