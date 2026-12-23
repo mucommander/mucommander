@@ -17,6 +17,9 @@
 
 package com.mucommander.command;
 
+import com.mucommander.commons.file.AbstractFile;
+import com.mucommander.commons.file.FileFactory;
+
 import org.testng.annotations.Test;
 
 import java.io.File;
@@ -81,5 +84,28 @@ public class CommandManagerTest {
                 new Command("tagged", "cmd /c start \"\" \"$f\"", CommandType.SYSTEM_COMMAND));
         assertEquals(CommandManager.getCommandForAlias("notepad"),
                 new Command("notepad", "notepad $f", CommandType.NORMAL_COMMAND, "Notepad"));
+    }
+
+    @Test
+    public void testLoadedFileOpenerIsUsedByDefault() throws Exception {
+        File file = commandsFile("commands:\n"
+                + "- value: platform-open $f\n"
+                + "  alias: open\n"
+                + "  type: SYSTEM_COMMAND\n");
+        AbstractFile unassociatedFile = FileFactory.getFile(file.getAbsolutePath());
+        Command platformCommand = new PlatformCommand(CommandManager.FILE_OPENER_ALIAS, "platform-open $f");
+        CommandManager.registerDefaultCommand(platformCommand);
+
+        // the platform specific instance is kept when the file merely repeats it
+        CommandManager.loadCommands();
+        assertSame(CommandManager.getCommandForFile(unassociatedFile, false), platformCommand);
+
+        commandsFile("commands:\n"
+                + "- value: custom-open $f\n"
+                + "  alias: open\n"
+                + "  type: SYSTEM_COMMAND\n");
+        CommandManager.loadCommands();
+        assertEquals(CommandManager.getCommandForFile(unassociatedFile, false),
+                new Command(CommandManager.FILE_OPENER_ALIAS, "custom-open $f", CommandType.SYSTEM_COMMAND));
     }
 }
