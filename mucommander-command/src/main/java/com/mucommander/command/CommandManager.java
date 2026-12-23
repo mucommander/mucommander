@@ -48,6 +48,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Vector;
+import java.util.stream.Collectors;
 
 /**
  * Manages custom commands and associations.
@@ -114,6 +115,9 @@ public class CommandManager implements CommandBuilder {
     private static       Command              defaultCommand;
 
     private enum FORMAT { XML, YAML };
+
+    /** Class name that may be found in YAML files which were written with platform specific commands. */
+    private static final String WINDOWS_COMMAND_CLASS_NAME = "com.mucommander.desktop.windows.WindowsCmdCommand";
 
 
     // - Initialization --------------------------------------------------------
@@ -642,8 +646,12 @@ public class CommandManager implements CommandBuilder {
             representer.addClassTag(Command.class, Tag.MAP); // Suppress the tag
 
             var yaml = new Yaml(representer, options);
+            // Platform specific subclasses of Command would be written with a type tag that cannot be loaded back
+            var plainCommands = commands().stream()
+                    .map(c -> new Command(c.getAlias(), c.getCommand(), c.getType(), c.getDisplayName()))
+                    .collect(Collectors.toList());
             try (FileWriter writer = new FileWriter(commandsFile.getPath())) {
-                yaml.dump(new Commands(commands()), writer);
+                yaml.dump(new Commands(plainCommands), writer);
             }
             wereCommandsModified = false;
         } else {
@@ -674,7 +682,14 @@ public class CommandManager implements CommandBuilder {
         var commandsFile = getCommandsFile(FORMAT.YAML);
         if (commandsFile.exists()) {
             LOGGER.debug("Loading custom commands from: " + commandsFile.getAbsolutePath());
-            var constructor = new Constructor(Commands.class, new LoaderOptions());
+            var options = new LoaderOptions();
+            options.setTagInspector(tag -> WINDOWS_COMMAND_CLASS_NAME.equals(tag.getClassName()));
+            var constructor = new Constructor(Commands.class, options) {
+                @Override
+                protected Class<?> getClassForName(String name) throws ClassNotFoundException {
+                    return WINDOWS_COMMAND_CLASS_NAME.equals(name) ? Command.class : super.getClassForName(name);
+                }
+            };
             constructor.addTypeDescription(getCommandTypeDescription());
             var yaml = new Yaml(constructor);
             Commands commands;
@@ -684,7 +699,10 @@ public class CommandManager implements CommandBuilder {
 
             var manager = new CommandManager();
             for (Command command : commands) {
-                manager.addCommand(command);
+                // Don't replace a platform specific command with a plain copy of itself
+                if (!command.equals(getCommandForAlias(command.getAlias()))) {
+                    manager.addCommand(command);
+                }
             }
         } else {
             commandsFile = getCommandsFile(FORMAT.XML);
