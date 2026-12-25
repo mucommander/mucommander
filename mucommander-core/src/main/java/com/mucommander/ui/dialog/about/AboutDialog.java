@@ -188,6 +188,7 @@ public class AboutDialog extends FocusDialog implements ActionListener {
             insertDetailedUrl(doc, "JediTerm", "LGPL and Apache License", "https://github.com/JetBrains/jediterm");
             insertDetailedUrl(doc, "JmDNS", "LGPL", "http://jmdns.sourceforge.net");
             insertDetailedUrl(doc, "JNA", "LGPL", "http://jna.dev.java.net");
+            insertDetailedUrl(doc, "jSystemThemeDetector", "Apache License 2.0", "https://github.com/Dansoftowner/jSystemThemeDetector");
             insertDetailedUrl(doc, "JUnRar", "Freeware", "http://sourceforge.net/projects/java-unrar");
             insertDetailedUrl(doc, "Yanfs", "BSD", "http://yanfs.dev.java.net");
             insertDetailedUrl(doc, "JCommander", "Apache License", "http://jcommander.org");
