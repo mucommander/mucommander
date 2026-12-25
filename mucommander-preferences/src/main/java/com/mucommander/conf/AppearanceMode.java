@@ -18,45 +18,24 @@
 package com.mucommander.conf;
 
 /**
- * Appearance (light or dark) that the windows of muCommander use on macOS.
- *
- * <p>The appearance is passed to the JVM through the {@link #APPLE_APPEARANCE_PROPERTY} system property. The JVM
- * reads this property only once, when AWT is initialized, so the mode has to be applied at the very beginning of the
- * application start-up. A change of the preference is applied to the running application by the macOS module, which
- * sets the appearance of the application natively. An explicitly configured property takes precedence over this
- * preference.</p>
+ * Appearance (light or dark) that muCommander uses where the platform or Look and Feel supports it.
  *
  * @see MuPreferences#APPEARANCE_MODE
  */
 public enum AppearanceMode {
-    /** Always use the light appearance. This is the default, and it is also what the JVM uses when nothing is set. */
-    LIGHT("light", null),
+    /** Always use the light appearance. This is the default. */
+    LIGHT("light"),
 
     /** Always use the dark appearance. */
-    DARK("dark", "NSAppearanceNameDarkAqua"),
+    DARK("dark"),
 
     /** Follow the appearance that is selected in the system settings. */
-    SYSTEM("system", "system");
-
-    /** Name of the system property that tells the macOS JVM which appearance to use. */
-    public static final String APPLE_APPEARANCE_PROPERTY = "apple.awt.application.appearance";
+    SYSTEM("system");
 
     private final String name;
-    private final String appleAppearance;
 
-    AppearanceMode(String name, String appleAppearance) {
+    AppearanceMode(String name) {
         this.name = name;
-        this.appleAppearance = appleAppearance;
-    }
-
-    /**
-     * Returns the value to set {@link #APPLE_APPEARANCE_PROPERTY} to in order to get this mode.
-     *
-     * @return the value of the system property, or {@code null} if the property should be left unset
-     * (the JVM uses the light appearance when the property is not set)
-     */
-    public String toAppleAppearance() {
-        return appleAppearance;
     }
 
     /**

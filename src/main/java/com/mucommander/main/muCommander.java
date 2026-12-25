@@ -287,7 +287,7 @@ public class muCommander {
     /**
      * Passes the appearance (light, dark or the same as the system) that is selected in the preferences to the JVM.
      * <p>
-     * The JVM reads the {@link AppearanceMode#APPLE_APPEARANCE_PROPERTY} property only once, when AWT is initialized,
+     * The JVM reads the {@link AquaDarkMode#APPLE_APPEARANCE_PROPERTY} property only once, when AWT is initialized,
      * so this has to be called before anything initializes AWT. The property is left untouched when it is already
      * defined (e.g. by <tt>-D</tt> or in <tt>system.properties</tt>), so that an explicit setting takes precedence
      * over the preferences. The light appearance does not require setting the property as it is the JVM's default.
@@ -297,19 +297,19 @@ public class muCommander {
      * </p>
      */
     private static void applyMacOsAppearance() {
-        boolean explicitlyConfigured = System.getProperty(AppearanceMode.APPLE_APPEARANCE_PROPERTY) != null;
+        boolean explicitlyConfigured = System.getProperty(AquaDarkMode.APPLE_APPEARANCE_PROPERTY) != null;
         AquaDarkMode.setExplicitOverride(explicitlyConfigured);
         if (explicitlyConfigured) {
             logTimeSinceStart("Appearance is set explicitly: "
-                    + System.getProperty(AppearanceMode.APPLE_APPEARANCE_PROPERTY));
+                    + System.getProperty(AquaDarkMode.APPLE_APPEARANCE_PROPERTY));
             return;
         }
 
         AppearanceMode mode = AppearanceMode.fromString(MuConfigurations.getPreferences()
                 .getVariable(MuPreference.APPEARANCE_MODE, MuPreferences.DEFAULT_APPEARANCE_MODE));
-        String appleAppearance = mode.toAppleAppearance();
+        String appleAppearance = AquaDarkMode.toAppleAppearance(mode);
         if (appleAppearance != null) {
-            System.setProperty(AppearanceMode.APPLE_APPEARANCE_PROPERTY, appleAppearance);
+            System.setProperty(AquaDarkMode.APPLE_APPEARANCE_PROPERTY, appleAppearance);
         }
         logTimeSinceStart("Appearance applied: " + mode);
     }
