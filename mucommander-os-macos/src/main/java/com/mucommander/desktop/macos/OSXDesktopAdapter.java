@@ -43,6 +43,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.SwingConstants;
 
 import com.mucommander.commons.runtime.JavaVersion;
+import com.mucommander.commons.runtime.OsVersion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -52,7 +53,6 @@ import com.apple.eio.FileManager;
 import com.dd.plist.BinaryPropertyListParser;
 import com.dd.plist.NSString;
 import com.dd.plist.PropertyListFormatException;
-import com.jthemedetecor.OsThemeDetector;
 import com.mucommander.command.Command;
 import com.mucommander.command.CommandException;
 import com.mucommander.command.CommandManager;
@@ -138,14 +138,7 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
             // Lets the preferences change the appearance without a restart
             AquaDarkMode.setNativeAppearanceApplier(MacAppearance::apply);
             if (OsVersion.MAC_OS_10_14.isCurrentOrHigher()) {
-                AquaDarkMode.registerSystemAppearanceListener(
-                        () -> OsThemeDetector.getDetector().isDark(),
-                        listener -> {
-                            if (!OsThemeDetector.isSupported()) {
-                                throw new IllegalStateException("System appearance detection is not supported");
-                            }
-                            OsThemeDetector.getDetector().registerListener(listener);
-                        });
+                AquaDarkMode.registerSystemAppearanceListener();
             }
         }
         catch(CommandException e) {throw new DesktopInitialisationException(e);}

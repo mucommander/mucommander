@@ -17,7 +17,9 @@
 
 package com.mucommander.ui.laf;
 
+import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertTrue;
 
 import java.util.concurrent.CompletableFuture;
@@ -73,7 +75,7 @@ public class AquaDarkModeTest {
 
     @Test
     public void systemAppearanceFollowsTheOperatingSystem() {
-        String system = AppearanceMode.SYSTEM.toAppleAppearance();
+        String system = AquaDarkMode.toAppleAppearance(AppearanceMode.SYSTEM);
 
         assertTrue(AquaDarkMode.isDark(system, () -> true));
         assertFalse(AquaDarkMode.isDark(system, () -> false));
@@ -81,9 +83,56 @@ public class AquaDarkModeTest {
     }
 
     @Test
+    public void startupAndRuntimeSystemAppearanceUseTheRegisteredDetector() throws Exception {
+        String property = AquaDarkMode.APPLE_APPEARANCE_PROPERTY;
+        String previousAppearance = System.getProperty(property);
+        AtomicInteger queries = new AtomicInteger();
+        AquaDarkMode.setSystemThemeDetector(new SystemThemeDetector() {
+            @Override
+            public boolean isSupported() {
+                return true;
+            }
+
+            @Override
+            public boolean isDark() {
+                queries.incrementAndGet();
+                return true;
+            }
+
+            @Override
+            public void registerListener(Consumer<Boolean> listener) {
+            }
+        });
+        System.setProperty(property, AquaDarkMode.toAppleAppearance(AppearanceMode.SYSTEM));
+        AquaDarkMode.setExplicitOverride(false);
+        AquaDarkMode.setNativeAppearanceApplier(mode -> true);
+        try {
+            AquaDarkMode.initializeStartupAppearance();
+            assertTrue(AquaDarkMode.isDarkAppearance());
+            assertTrue(queries.get() == 1);
+
+            applyAndWait(AppearanceMode.SYSTEM);
+            assertTrue(AquaDarkMode.isDarkAppearance());
+            assertTrue(queries.get() == 2);
+        } finally {
+            AquaDarkMode.setNativeAppearanceApplier(null);
+            AquaDarkMode.setSystemThemeDetector(null);
+            if (previousAppearance == null) {
+                System.clearProperty(property);
+            } else {
+                System.setProperty(property, previousAppearance);
+            }
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    @Test
     public void appearanceModesMapToTheExpectedAppearance() {
-        assertFalse(AquaDarkMode.isDark(AppearanceMode.LIGHT.toAppleAppearance(), () -> true));
-        assertTrue(AquaDarkMode.isDark(AppearanceMode.DARK.toAppleAppearance(), () -> false));
+        assertNull(AquaDarkMode.toAppleAppearance(AppearanceMode.LIGHT));
+        assertEquals(AquaDarkMode.toAppleAppearance(AppearanceMode.DARK), "NSAppearanceNameDarkAqua");
+        assertEquals(AquaDarkMode.toAppleAppearance(AppearanceMode.SYSTEM), "system");
+        assertFalse(AquaDarkMode.isDark(AquaDarkMode.toAppleAppearance(AppearanceMode.LIGHT), () -> true));
+        assertTrue(AquaDarkMode.isDark(AquaDarkMode.toAppleAppearance(AppearanceMode.DARK), () -> false));
     }
 
     @Test

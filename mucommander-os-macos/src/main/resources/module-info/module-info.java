@@ -46,4 +46,6 @@ module org.mucommander.os.macos {
 
     provides OperatingSystemService
         with com.mucommander.desktop.macos.MacOSOperatingSystemServiceProvider;
+    provides com.mucommander.ui.laf.SystemThemeDetector
+        with com.mucommander.desktop.macos.MacSystemThemeDetector;
 }

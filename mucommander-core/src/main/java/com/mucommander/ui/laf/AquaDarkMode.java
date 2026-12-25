@@ -17,14 +17,10 @@
 
 package com.mucommander.ui.laf;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.ServiceLoader;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
@@ -56,6 +52,11 @@ public final class AquaDarkMode {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AquaDarkMode.class);
 
+    /** JVM property used to select the macOS application appearance before AWT starts. */
+    public static final String APPLE_APPEARANCE_PROPERTY = "apple.awt.application.appearance";
+    private static final String APPLE_SYSTEM_APPEARANCE = "system";
+    private static final String APPLE_DARK_APPEARANCE = "NSAppearanceNameDarkAqua";
+
     /** Class name prefix shared by the Look and Feel classes bundled with the JDK on macOS. */
     private static final String AQUA_PACKAGE_PREFIX = "com.apple.laf";
 
@@ -65,11 +66,10 @@ public final class AquaDarkMode {
     /** UI delegate that paints the split pane divider without the native Aqua painter. */
     private static final String BASIC_SPLIT_PANE_UI = "javax.swing.plaf.basic.BasicSplitPaneUI";
 
-    /** Maximum time to wait for the <code>defaults</code> command that reads the system appearance. */
-    private static final long OS_APPEARANCE_TIMEOUT_SECONDS = 2;
-
     /** Changes the appearance of the whole application natively; registered by the macOS module. */
     private static volatile Predicate<AppearanceMode> nativeApplier;
+
+    private static volatile SystemThemeDetector systemThemeDetector;
 
     private static volatile boolean runtimeDark;
     private static volatile boolean followsSystem;
@@ -85,6 +85,25 @@ public final class AquaDarkMode {
     });
 
     private AquaDarkMode() {
+    }
+
+    /**
+     * Maps a preference to the macOS JVM appearance property value.
+     *
+     * @param mode the selected appearance
+     * @return the property value, or {@code null} for the JVM's default light appearance
+     */
+    public static String toAppleAppearance(AppearanceMode mode) {
+        switch (mode) {
+            case DARK:
+                return APPLE_DARK_APPEARANCE;
+            case SYSTEM:
+                return APPLE_SYSTEM_APPEARANCE;
+            case LIGHT:
+                return null;
+            default:
+                throw new IllegalArgumentException("Unknown appearance mode: " + mode);
+        }
     }
 
     /**
@@ -108,7 +127,7 @@ public final class AquaDarkMode {
      * This method must not be called on the Swing event dispatch thread.
      */
     public static void initializeStartupAppearance() {
-        initializeStartupAppearance(System.getProperty(AppearanceMode.APPLE_APPEARANCE_PROPERTY), AquaDarkMode::osIsDark);
+        initializeStartupAppearance(System.getProperty(APPLE_APPEARANCE_PROPERTY), AquaDarkMode::osIsDark);
     }
 
     static void initializeStartupAppearance(String appearance, BooleanSupplier osIsDark) {
@@ -196,6 +215,25 @@ public final class AquaDarkMode {
         });
     }
 
+    /**
+     * Registers the system theme provider discovered from the current OS module.
+     * This service boundary lets future Windows and Linux modules supply their own
+     * providers without adding OS-specific dependencies to core.
+     */
+    public static void registerSystemAppearanceListener() {
+        SystemThemeDetector detector = getSystemThemeDetector();
+        try {
+            if (detector == null || !detector.isSupported()) {
+                LOGGER.warn("System appearance monitoring is not supported");
+                return;
+            }
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.warn("Could not initialize system appearance monitoring", e);
+            return;
+        }
+        registerSystemAppearanceListener(detector::isDark, detector::registerListener);
+    }
+
     private static void systemAppearanceChanged(boolean dark) {
         if (followsSystem && runtimeDark != dark) {
             runtimeDark = dark;
@@ -274,44 +312,46 @@ public final class AquaDarkMode {
     }
 
     private static boolean isSystemAppearance(String appearance) {
-        return appearance != null && appearance.trim().equalsIgnoreCase(AppearanceMode.SYSTEM.toAppleAppearance());
+        return appearance != null && appearance.trim().equalsIgnoreCase(APPLE_SYSTEM_APPEARANCE);
     }
 
     /**
-     * Tells whether the operating system is currently in dark mode, by reading the <code>AppleInterfaceStyle</code>
-     * global default, which is <code>Dark</code> in dark mode and not defined in light mode.
+     * Tells whether the operating system is currently in dark mode, using the detector supplied by the active OS
+     * module.
      *
      * @return <code>true</code> if the operating system is in dark mode; <code>false</code> in light mode or if it
      * could not be determined
      */
     private static boolean osIsDark() {
-        Process process = null;
         try {
-            process = new ProcessBuilder("/usr/bin/defaults", "read", "-g", "AppleInterfaceStyle")
-                    .redirectErrorStream(true)
-                    .start();
-            if (!process.waitFor(OS_APPEARANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                LOGGER.warn("Timed out while reading the system appearance");
+            SystemThemeDetector detector = getSystemThemeDetector();
+            if (detector == null || !detector.isSupported()) {
+                LOGGER.warn("System appearance detection is not supported");
                 return false;
             }
-            if (process.exitValue() != 0) {
-                return false;
-            }
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-                String line = reader.readLine();
-                return line != null && "dark".equalsIgnoreCase(line.trim());
-            }
-        } catch (IOException e) {
+            return detector.isDark();
+        } catch (RuntimeException | LinkageError e) {
             LOGGER.warn("Could not read the system appearance", e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } finally {
-            if (process != null) {
-                process.destroyForcibly();
-            }
         }
         return false;
+    }
+
+    private static SystemThemeDetector getSystemThemeDetector() {
+        SystemThemeDetector detector = systemThemeDetector;
+        if (detector == null) {
+            synchronized (AquaDarkMode.class) {
+                detector = systemThemeDetector;
+                if (detector == null) {
+                    detector = ServiceLoader.load(SystemThemeDetector.class).findFirst().orElse(null);
+                    systemThemeDetector = detector;
+                }
+            }
+        }
+        return detector;
+    }
+
+    static void setSystemThemeDetector(SystemThemeDetector detector) {
+        systemThemeDetector = detector;
     }
 
 }

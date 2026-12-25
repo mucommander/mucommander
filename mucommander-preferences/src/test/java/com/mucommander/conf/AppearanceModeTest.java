@@ -18,7 +18,6 @@
 package com.mucommander.conf;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.junit.jupiter.api.Test;
 
@@ -65,17 +64,6 @@ public class AppearanceModeTest {
         for (AppearanceMode mode : AppearanceMode.values()) {
             assertEquals(mode, AppearanceMode.fromString(mode.toString()));
         }
-    }
-
-    /**
-     * The light mode leaves the JVM property unset, the other modes map to the values the macOS JVM understands.
-     */
-    @Test
-    public void toAppleAppearanceMatchesValuesOfJvm() {
-        assertNull(AppearanceMode.LIGHT.toAppleAppearance());
-        assertEquals("NSAppearanceNameDarkAqua", AppearanceMode.DARK.toAppleAppearance());
-        assertEquals("system", AppearanceMode.SYSTEM.toAppleAppearance());
-        assertEquals("apple.awt.application.appearance", AppearanceMode.APPLE_APPEARANCE_PROPERTY);
     }
 
     /**
