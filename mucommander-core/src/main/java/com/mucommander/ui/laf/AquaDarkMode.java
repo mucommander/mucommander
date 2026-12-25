@@ -34,16 +34,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.mucommander.conf.AppearanceMode;
+import com.mucommander.os.api.SystemThemeDetector;
 import com.mucommander.ui.main.WindowManager;
 
 /**
- * Workarounds for the built-in macOS Aqua Look and Feel when the application runs with a dark appearance
- * (see {@link AppearanceMode}).
+ * Coordinates application appearance changes and provides workarounds for the built-in macOS Aqua Look and Feel.
  *
  * <p>In a dark appearance the native Aqua painters of the Java Look and Feel paint some components black, regardless
  * of the colors they are given. The workarounds are applied only when the built-in Aqua Look and Feel is active
  * <em>and</em> the application is effectively dark, so that the light appearance (the default) keeps the native Aqua
- * look and other Look and Feels are left untouched.</p>
+ * look and other Look and Feels are left untouched. System theme detection is shared across supported platforms;
+ * native window decorations remain the responsibility of each platform integration.</p>
  *
  * @see #isActive()
  * @see #install()
@@ -130,14 +131,21 @@ public final class AquaDarkMode {
         initializeStartupAppearance(System.getProperty(APPLE_APPEARANCE_PROPERTY), AquaDarkMode::osIsDark);
     }
 
+    /**
+     * Initializes the appearance on platforms that do not use the macOS JVM appearance property.
+     */
+    public static void initializeStartupAppearance(AppearanceMode mode) {
+        followsSystem = mode == AppearanceMode.SYSTEM;
+        runtimeDark = mode == AppearanceMode.DARK || (followsSystem && osIsDark());
+    }
+
     static void initializeStartupAppearance(String appearance, BooleanSupplier osIsDark) {
         followsSystem = isSystemAppearance(appearance);
         runtimeDark = isDark(appearance, osIsDark);
     }
 
     /**
-     * Registers the function that changes the appearance of the application while it is running. It is provided by the
-     * macOS module, which is the one that can talk to the native toolkit.
+     * Registers an optional platform-specific native appearance applier.
      *
      * @param applier applies the given appearance and tells whether it could do so
      */
@@ -157,26 +165,28 @@ public final class AquaDarkMode {
             return false;
         }
         Predicate<AppearanceMode> applier = nativeApplier;
-        if (applier == null) {
-            return false;
-        }
 
         long sequence = changeSequence.incrementAndGet();
         APPEARANCE_EXECUTOR.execute(() -> {
             if (sequence != changeSequence.get()) {
                 return;
             }
+            boolean previousFollowsSystem = followsSystem;
+            boolean previousRuntimeDark = runtimeDark;
+            followsSystem = mode == AppearanceMode.SYSTEM;
+            runtimeDark = mode == AppearanceMode.DARK || (followsSystem && osIsDark());
             boolean applied;
             try {
-                applied = applier.test(mode);
+                applied = applier == null || applier.test(mode);
             } catch (RuntimeException | LinkageError e) {
                 LOGGER.warn("Could not change the application appearance", e);
                 applied = false;
             }
             if (applied) {
-                followsSystem = mode == AppearanceMode.SYSTEM;
-                runtimeDark = mode == AppearanceMode.DARK || (followsSystem && osIsDark());
                 refreshOnEventThread();
+            } else {
+                followsSystem = previousFollowsSystem;
+                runtimeDark = previousRuntimeDark;
             }
             boolean result = applied;
             SwingUtilities.invokeLater(() -> {
@@ -189,7 +199,7 @@ public final class AquaDarkMode {
     }
 
     /**
-     * Registers the macOS system appearance listener and synchronizes the startup state.
+     * Registers the system appearance listener and synchronizes the startup state.
      *
      * @param isDark reads the current system appearance
      * @param registerListener registers a listener for changes
@@ -216,9 +226,7 @@ public final class AquaDarkMode {
     }
 
     /**
-     * Registers the system theme provider discovered from the current OS module.
-     * This service boundary lets future Windows and Linux modules supply their own
-     * providers without adding OS-specific dependencies to core.
+     * Registers the shared system theme provider when the current platform is supported.
      */
     public static void registerSystemAppearanceListener() {
         SystemThemeDetector detector = getSystemThemeDetector();
@@ -234,10 +242,35 @@ public final class AquaDarkMode {
         registerSystemAppearanceListener(detector::isDark, detector::registerListener);
     }
 
+    /**
+     * Returns whether the system appearance selector should be available on this platform.
+     */
+    public static boolean isSystemAppearanceSupported() {
+        try {
+            SystemThemeDetector detector = getSystemThemeDetector();
+            return detector != null && detector.isSupported();
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.warn("Could not initialize system appearance monitoring", e);
+            return false;
+        }
+    }
+
     private static void systemAppearanceChanged(boolean dark) {
         if (followsSystem && runtimeDark != dark) {
             runtimeDark = dark;
+            applyNativeAppearanceForSystem();
             refreshOnEventThread();
+        }
+    }
+
+    private static void applyNativeAppearanceForSystem() {
+        Predicate<AppearanceMode> applier = nativeApplier;
+        if (applier != null) {
+            try {
+                applier.test(AppearanceMode.SYSTEM);
+            } catch (RuntimeException | LinkageError e) {
+                LOGGER.warn("Could not update native window appearance", e);
+            }
         }
     }
 
@@ -245,6 +278,7 @@ public final class AquaDarkMode {
         SwingUtilities.invokeLater(() -> {
             install();
             if (java.awt.Window.getWindows().length > 0) {
+                WindowManager.applySystemAppearance();
                 WindowManager.refreshWindowsUI();
             }
         });
@@ -270,8 +304,34 @@ public final class AquaDarkMode {
         return isAquaLookAndFeel() && isDarkAppearance();
     }
 
-    static boolean isDarkAppearance() {
+    public static boolean isDarkAppearance() {
         return runtimeDark;
+    }
+
+    /**
+     * Returns the built-in FlatLaf light/dark counterpart for the current appearance.
+     * Other Look and Feels are kept unchanged.
+     */
+    public static String getLookAndFeelForCurrentAppearance(String lookAndFeelClass) {
+        if (lookAndFeelClass == null) {
+            return null;
+        }
+        if (runtimeDark) {
+            if (lookAndFeelClass.equals("com.formdev.flatlaf.FlatLightLaf")) {
+                return "com.formdev.flatlaf.FlatDarkLaf";
+            }
+            if (lookAndFeelClass.equals("com.formdev.flatlaf.FlatIntelliJLaf")) {
+                return "com.formdev.flatlaf.FlatDarculaLaf";
+            }
+        } else {
+            if (lookAndFeelClass.equals("com.formdev.flatlaf.FlatDarkLaf")) {
+                return "com.formdev.flatlaf.FlatLightLaf";
+            }
+            if (lookAndFeelClass.equals("com.formdev.flatlaf.FlatDarculaLaf")) {
+                return "com.formdev.flatlaf.FlatIntelliJLaf";
+            }
+        }
+        return lookAndFeelClass;
     }
 
     /**

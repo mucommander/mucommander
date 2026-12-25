@@ -111,8 +111,10 @@ public class WindowManager implements WindowListener, ConfigurationListener {
         
         // Sets custom lookAndFeel if different from current lookAndFeel
         String lnfName = MuConfigurations.getPreferences().getVariable(MuPreference.LOOK_AND_FEEL);
-        if(lnfName!=null && !lnfName.equals(UIManager.getLookAndFeel().getName()))
+        if (lnfName != null && !AquaDarkMode.getLookAndFeelForCurrentAppearance(lnfName)
+                .equals(UIManager.getLookAndFeel().getClass().getName())) {
             setLookAndFeel(lnfName);
+        }
 
         if(lnfName == null)
             LOGGER.debug("Could load look'n feel from preferences");
@@ -153,7 +155,9 @@ public class WindowManager implements WindowListener, ConfigurationListener {
 
     public static void setDefaultLookAndFeel() throws ClassNotFoundException, InstantiationException, IllegalAccessException, UnsupportedLookAndFeelException {
         if (OsFamily.LINUX.isCurrent()) {
-            UIManager.setLookAndFeel(com.formdev.flatlaf.FlatLightLaf.class.getName());
+            String lookAndFeel = AquaDarkMode.getLookAndFeelForCurrentAppearance(
+                    com.formdev.flatlaf.FlatLightLaf.class.getName());
+            UIManager.setLookAndFeel(lookAndFeel);
         }
     }
 
@@ -284,12 +288,27 @@ public class WindowManager implements WindowListener, ConfigurationListener {
     }
 
     /**
+     * Reapplies the configured Look and Feel's light/dark counterpart without changing the saved preference.
+     */
+    public static void applySystemAppearance() {
+        String configuredLookAndFeel = MuConfigurations.getPreferences().getVariable(MuPreference.LOOK_AND_FEEL);
+        if (configuredLookAndFeel == null) {
+            configuredLookAndFeel = UIManager.getLookAndFeel().getClass().getName();
+        }
+        String appearanceLookAndFeel = AquaDarkMode.getLookAndFeelForCurrentAppearance(configuredLookAndFeel);
+        if (!appearanceLookAndFeel.equals(UIManager.getLookAndFeel().getClass().getName())) {
+            instance.setLookAndFeel(configuredLookAndFeel);
+        }
+    }
+
+    /**
      * Changes LooknFeel to the given one, updating the UI of each MainFrame.
      *
      * @param lnfName name of the new LooknFeel to use
      */
     private void setLookAndFeel(String lnfName) {
         try {
+            String appearanceLookAndFeel = AquaDarkMode.getLookAndFeelForCurrentAppearance(lnfName);
             // Initializes class loading.
             // This is necessary due to Swing's UIDefaults.LazyProxyValue behaviour that just
             // won't use the right ClassLoader instance to load resources.
@@ -299,18 +318,18 @@ public class WindowManager implements WindowListener, ConfigurationListener {
 
             var currentLaF = UIManager.getLookAndFeel();
             try {
-                if (currentLaF == null || !lnfName.equals(currentLaF.getClass().getName())) {
-                    UIManager.setLookAndFeel(lnfName);
+                if (currentLaF == null || !appearanceLookAndFeel.equals(currentLaF.getClass().getName())) {
+                    UIManager.setLookAndFeel(appearanceLookAndFeel);
                 }
             } catch (UnsupportedLookAndFeelException e) {
                 LOGGER.info("The chosen Look and Feel (that is non-standard) must be loaded now...");
                 // TODO - load the required LaF and defer the rest?
                 loadAdditionalLookAndFeels(); // we defer that to that point as it takes some time :)
                 try {
-                    UIManager.setLookAndFeel(lnfName);
+                    UIManager.setLookAndFeel(appearanceLookAndFeel);
                 } catch (UnsupportedLookAndFeelException e2) {
                     LOGGER.error("Failed to set Look and Feel: {}, error: {}. " +
-                            "Going to revert to the current one.", lnfName, e2.getMessage());
+                            "Going to revert to the current one.", appearanceLookAndFeel, e2.getMessage());
 
                     // Should be done better - to fall back to solid default LaF instead of current one.
                     UIManager.setLookAndFeel(currentLaF);

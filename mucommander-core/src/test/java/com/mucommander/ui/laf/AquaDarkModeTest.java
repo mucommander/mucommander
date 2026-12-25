@@ -33,6 +33,7 @@ import javax.swing.SwingUtilities;
 import org.testng.annotations.Test;
 
 import com.mucommander.conf.AppearanceMode;
+import com.mucommander.os.api.SystemThemeDetector;
 
 /**
  * Tests the decision whether the application appearance is dark, which does not depend on the Look and Feel nor on
@@ -136,10 +137,26 @@ public class AquaDarkModeTest {
     }
 
     @Test
-    public void runtimeChangeIsRefusedWithoutNativeSupport() {
+    public void knownFlatLafPairsFollowTheAppearanceAndUnknownLafsStaySelected() {
+        AquaDarkMode.initializeStartupAppearance(AppearanceMode.DARK);
+        assertTrue(AquaDarkMode.getLookAndFeelForCurrentAppearance("com.formdev.flatlaf.FlatLightLaf")
+                .equals("com.formdev.flatlaf.FlatDarkLaf"));
+        assertTrue(AquaDarkMode.getLookAndFeelForCurrentAppearance("com.formdev.flatlaf.FlatIntelliJLaf")
+                .equals("com.formdev.flatlaf.FlatDarculaLaf"));
+        assertTrue(AquaDarkMode.getLookAndFeelForCurrentAppearance("custom.LookAndFeel").equals("custom.LookAndFeel"));
+
+        AquaDarkMode.initializeStartupAppearance(AppearanceMode.LIGHT);
+        assertTrue(AquaDarkMode.getLookAndFeelForCurrentAppearance("com.formdev.flatlaf.FlatDarkLaf")
+                .equals("com.formdev.flatlaf.FlatLightLaf"));
+        assertTrue(AquaDarkMode.getLookAndFeelForCurrentAppearance("com.formdev.flatlaf.FlatDarculaLaf")
+                .equals("com.formdev.flatlaf.FlatIntelliJLaf"));
+    }
+
+    @Test
+    public void runtimeChangeWorksWithoutNativeAppearanceApplier() throws InterruptedException {
         AquaDarkMode.setNativeAppearanceApplier(null);
 
-        assertFalse(AquaDarkMode.applyAtRuntime(AppearanceMode.DARK, applied -> {}));
+        applyAndWait(AppearanceMode.DARK);
     }
 
     @Test

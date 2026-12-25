@@ -15,25 +15,20 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-package com.mucommander.desktop.macos;
+package com.mucommander.main;
 
 import java.util.function.Consumer;
 
 import com.jthemedetecor.OsThemeDetector;
-import com.mucommander.commons.runtime.OsFamily;
-import com.mucommander.commons.runtime.OsVersion;
-import com.mucommander.ui.laf.SystemThemeDetector;
+import com.mucommander.os.api.SystemThemeDetector;
 
 /**
- * Exposes jSystemThemeDetector to the core from the macOS module without adding its
- * dependency to core. The library already selects its platform-specific implementation.
+ * Adapts jSystemThemeDetector's OS-specific theme detection and change notifications to muCommander's shared service.
  */
-public class MacSystemThemeDetector implements SystemThemeDetector {
+public final class JSystemThemeDetector implements SystemThemeDetector {
     @Override
     public boolean isSupported() {
-        return OsFamily.MAC_OS.isCurrent()
-                && OsVersion.MAC_OS_10_14.isCurrentOrHigher()
-                && OsThemeDetector.isSupported();
+        return OsThemeDetector.isSupported();
     }
 
     @Override

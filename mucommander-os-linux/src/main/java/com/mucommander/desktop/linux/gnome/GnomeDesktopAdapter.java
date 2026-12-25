@@ -29,6 +29,7 @@ import com.mucommander.commons.file.filter.RegexpFilenameFilter;
 import com.mucommander.desktop.DefaultDesktopAdapter;
 import com.mucommander.desktop.DesktopInitialisationException;
 import com.mucommander.desktop.TrashProvider;
+import com.mucommander.ui.laf.AquaDarkMode;
 
 /**
  * @author Nicolas Rinaudo, Maxence Bernard
@@ -85,6 +86,7 @@ abstract class GnomeDesktopAdapter extends DefaultDesktopAdapter {
                     multiClickInterval = super.getMultiClickInterval();
                 }
             }
+            AquaDarkMode.registerSystemAppearanceListener();
         }
         catch(CommandException e) {throw new DesktopInitialisationException(e);}
     }
