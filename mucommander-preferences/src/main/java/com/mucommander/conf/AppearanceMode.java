@@ -23,7 +23,8 @@ package com.mucommander.conf;
  * <p>The appearance is passed to the JVM through the {@link #APPLE_APPEARANCE_PROPERTY} system property. The JVM
  * reads this property only once, when AWT is initialized, so the mode has to be applied at the very beginning of the
  * application start-up. A change of the preference is applied to the running application by the macOS module, which
- * sets the appearance of the application natively.</p>
+ * sets the appearance of the application natively. An explicitly configured property takes precedence over this
+ * preference.</p>
  *
  * @see MuPreferences#APPEARANCE_MODE
  */

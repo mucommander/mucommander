@@ -22,11 +22,16 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-import javax.swing.Timer;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 import org.slf4j.Logger;
@@ -63,19 +68,52 @@ public final class AquaDarkMode {
     /** Maximum time to wait for the <code>defaults</code> command that reads the system appearance. */
     private static final long OS_APPEARANCE_TIMEOUT_SECONDS = 2;
 
-    /**
-     * Time given to the Aqua Look and Feel to pick up an appearance change, which AppKit applies asynchronously,
-     * before the components are updated.
-     */
-    private static final int APPEARANCE_SETTLE_MILLIS = 300;
-
     /** Changes the appearance of the whole application natively; registered by the macOS module. */
     private static volatile Predicate<AppearanceMode> nativeApplier;
 
-    /** Overrides the appearance the application was started with, once it was changed at runtime. */
-    private static volatile Boolean runtimeDark;
+    private static volatile boolean runtimeDark;
+    private static volatile boolean followsSystem;
+
+    private static volatile boolean explicitOverride;
+
+    private static final AtomicLong changeSequence = new AtomicLong();
+    private static final AtomicBoolean listenerRegistered = new AtomicBoolean();
+    private static final ExecutorService APPEARANCE_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "Appearance-Updates");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private AquaDarkMode() {
+    }
+
+    /**
+     * Records whether the JVM appearance was explicitly configured before the preferences were applied.
+     *
+     * @param overridden whether an explicit system property takes precedence over the preference
+     */
+    public static void setExplicitOverride(boolean overridden) {
+        explicitOverride = overridden;
+    }
+
+    /**
+     * @return whether the JVM appearance was explicitly configured
+     */
+    public static boolean hasExplicitOverride() {
+        return explicitOverride;
+    }
+
+    /**
+     * Resolves the startup appearance after the property is set but before AWT is initialized.
+     * This method must not be called on the Swing event dispatch thread.
+     */
+    public static void initializeStartupAppearance() {
+        initializeStartupAppearance(System.getProperty(AppearanceMode.APPLE_APPEARANCE_PROPERTY), AquaDarkMode::osIsDark);
+    }
+
+    static void initializeStartupAppearance(String appearance, BooleanSupplier osIsDark) {
+        followsSystem = isSystemAppearance(appearance);
+        runtimeDark = isDark(appearance, osIsDark);
     }
 
     /**
@@ -89,29 +127,89 @@ public final class AquaDarkMode {
     }
 
     /**
-     * Changes the appearance of the running application, without a restart: the native appearance is switched, and
-     * then the workarounds and all the windows are brought in line with it.
+     * Queues an appearance change without blocking the Swing event dispatch thread.
      *
      * @param mode the appearance to apply
-     * @return <code>false</code> if the appearance cannot be changed at runtime (in which case it takes effect after
-     * a restart), <code>true</code> otherwise
+     * @param completion receives the result on the Swing event dispatch thread
+     * @return <code>false</code> if the request cannot be queued
      */
-    public static boolean applyAtRuntime(AppearanceMode mode) {
+    public static boolean applyAtRuntime(AppearanceMode mode, Consumer<Boolean> completion) {
+        if (explicitOverride) {
+            return false;
+        }
         Predicate<AppearanceMode> applier = nativeApplier;
-        if (applier == null || !applier.test(mode)) {
+        if (applier == null) {
             return false;
         }
 
-        runtimeDark = mode == AppearanceMode.DARK || (mode == AppearanceMode.SYSTEM && osIsDark());
-
-        // AppKit applies the change asynchronously and the Aqua Look and Feel then refreshes its own colors
-        Timer timer = new Timer(APPEARANCE_SETTLE_MILLIS, e -> {
-            install();
-            WindowManager.refreshWindowsUI();
+        long sequence = changeSequence.incrementAndGet();
+        APPEARANCE_EXECUTOR.execute(() -> {
+            if (sequence != changeSequence.get()) {
+                return;
+            }
+            boolean applied;
+            try {
+                applied = applier.test(mode);
+            } catch (RuntimeException | LinkageError e) {
+                LOGGER.warn("Could not change the application appearance", e);
+                applied = false;
+            }
+            if (applied) {
+                followsSystem = mode == AppearanceMode.SYSTEM;
+                runtimeDark = mode == AppearanceMode.DARK || (followsSystem && osIsDark());
+                refreshOnEventThread();
+            }
+            boolean result = applied;
+            SwingUtilities.invokeLater(() -> {
+                if (sequence == changeSequence.get()) {
+                    completion.accept(result);
+                }
+            });
         });
-        timer.setRepeats(false);
-        timer.start();
         return true;
+    }
+
+    /**
+     * Registers the macOS system appearance listener and synchronizes the startup state.
+     *
+     * @param isDark reads the current system appearance
+     * @param registerListener registers a listener for changes
+     */
+    public static void registerSystemAppearanceListener(BooleanSupplier isDark,
+            Consumer<Consumer<Boolean>> registerListener) {
+        if (!listenerRegistered.compareAndSet(false, true)) {
+            return;
+        }
+        APPEARANCE_EXECUTOR.execute(() -> {
+            try {
+                registerListener.accept(dark -> APPEARANCE_EXECUTOR.execute(() -> systemAppearanceChanged(dark)));
+            } catch (RuntimeException | LinkageError e) {
+                listenerRegistered.set(false);
+                LOGGER.warn("Could not monitor the system appearance", e);
+                return;
+            }
+            try {
+                systemAppearanceChanged(isDark.getAsBoolean());
+            } catch (RuntimeException | LinkageError e) {
+                LOGGER.warn("Could not read the system appearance", e);
+            }
+        });
+    }
+
+    private static void systemAppearanceChanged(boolean dark) {
+        if (followsSystem && runtimeDark != dark) {
+            runtimeDark = dark;
+            refreshOnEventThread();
+        }
+    }
+
+    private static void refreshOnEventThread() {
+        SwingUtilities.invokeLater(() -> {
+            install();
+            if (java.awt.Window.getWindows().length > 0) {
+                WindowManager.refreshWindowsUI();
+            }
+        });
     }
 
     /**
@@ -131,8 +229,11 @@ public final class AquaDarkMode {
      * @return <code>true</code> if the workarounds should be applied
      */
     public static boolean isActive() {
-        Boolean dark = runtimeDark;
-        return isAquaLookAndFeel() && (dark != null ? dark : EffectiveAppearance.DARK);
+        return isAquaLookAndFeel() && isDarkAppearance();
+    }
+
+    static boolean isDarkAppearance() {
+        return runtimeDark;
     }
 
     /**
@@ -164,12 +265,16 @@ public final class AquaDarkMode {
         }
 
         String appearance = appleAppearance.trim();
-        if (appearance.equalsIgnoreCase(AppearanceMode.SYSTEM.toAppleAppearance())) {
+        if (isSystemAppearance(appearance)) {
             return osIsDark.getAsBoolean();
         }
 
         // NSAppearanceNameDarkAqua, NSAppearanceNameVibrantDark, ...; NSAppearanceNameAqua and unknown values are light
         return appearance.toLowerCase(Locale.ROOT).contains("dark");
+    }
+
+    private static boolean isSystemAppearance(String appearance) {
+        return appearance != null && appearance.trim().equalsIgnoreCase(AppearanceMode.SYSTEM.toAppleAppearance());
     }
 
     /**
@@ -185,7 +290,11 @@ public final class AquaDarkMode {
             process = new ProcessBuilder("/usr/bin/defaults", "read", "-g", "AppleInterfaceStyle")
                     .redirectErrorStream(true)
                     .start();
-            if (!process.waitFor(OS_APPEARANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS) || process.exitValue() != 0) {
+            if (!process.waitFor(OS_APPEARANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                LOGGER.warn("Timed out while reading the system appearance");
+                return false;
+            }
+            if (process.exitValue() != 0) {
                 return false;
             }
             try (BufferedReader reader = new BufferedReader(
@@ -194,7 +303,7 @@ public final class AquaDarkMode {
                 return line != null && "dark".equalsIgnoreCase(line.trim());
             }
         } catch (IOException e) {
-            LOGGER.debug("Could not read the system appearance", e);
+            LOGGER.warn("Could not read the system appearance", e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
@@ -205,18 +314,4 @@ public final class AquaDarkMode {
         return false;
     }
 
-    /**
-     * Holds the appearance the application was started with, which the Java runtime reads from the
-     * <code>apple.awt.application.appearance</code> system property only once, when AWT is initialized. A later
-     * change is tracked by {@link #runtimeDark}. Resolved lazily so that the system is queried only when it matters.
-     */
-    private static final class EffectiveAppearance {
-        static final boolean DARK = resolve();
-
-        private static boolean resolve() {
-            boolean dark = isDark(System.getProperty(AppearanceMode.APPLE_APPEARANCE_PROPERTY), AquaDarkMode::osIsDark);
-            LOGGER.debug("Effective application appearance is {}", dark ? "dark" : "light");
-            return dark;
-        }
-    }
 }

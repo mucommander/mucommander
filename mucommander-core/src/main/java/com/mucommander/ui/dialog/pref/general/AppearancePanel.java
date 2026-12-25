@@ -394,6 +394,10 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
             appearanceModeComboBox.addItem(mode);
         }
         appearanceModeComboBox.setSelectedItem(getStoredAppearanceMode());
+        if (AquaDarkMode.hasExplicitOverride()) {
+            appearanceModeComboBox.setEnabled(false);
+            appearanceModeComboBox.setToolTipText(Translator.get("prefs_dialog.appearance_mode.override"));
+        }
         appearanceModeComboBox.setRenderer(new BasicComboBoxRenderer() {
             @Override
             public Component getListCellRendererComponent(JList list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
@@ -659,7 +663,14 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
         if (appearanceModeComboBox != null) {
             AppearanceMode mode = (AppearanceMode) appearanceModeComboBox.getSelectedItem();
             if (MuConfigurations.getPreferences().setVariable(MuPreference.APPEARANCE_MODE, mode.toString())) {
-                AquaDarkMode.applyAtRuntime(mode);
+                boolean queued = AquaDarkMode.applyAtRuntime(mode, applied -> {
+                    if (!applied) {
+                        InformationDialog.showWarningDialog(this, Translator.get("prefs_dialog.appearance_mode.restart"));
+                    }
+                });
+                if (!queued) {
+                    InformationDialog.showWarningDialog(this, Translator.get("prefs_dialog.appearance_mode.restart"));
+                }
             }
         }
 

@@ -274,7 +274,10 @@ public class WindowManager implements WindowListener, ConfigurationListener {
      * the appearance changed.
      */
     public static void refreshWindowsUI() {
-        instance.mainFrames.forEach(MainFrame::updateFileTablesHeaderRenderer);
+        WindowManager windowManager = instance;
+        if (windowManager != null) {
+            windowManager.mainFrames.forEach(MainFrame::updateFileTablesHeaderRenderer);
+        }
         for (java.awt.Window window : java.awt.Window.getWindows()) {
             SwingUtilities.updateComponentTreeUI(window);
         }

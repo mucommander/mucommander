@@ -28,6 +28,7 @@ import com.mucommander.conf.MuConfigurations;
 import com.mucommander.conf.MuPreference;
 import com.mucommander.conf.MuPreferences;
 import com.mucommander.preload.PreloadedJFrame;
+import com.mucommander.ui.laf.AquaDarkMode;
 import org.slf4j.LoggerFactory;
 
 import java.awt.GraphicsEnvironment;
@@ -151,9 +152,8 @@ public class muCommander {
             return;
         }
 
-        // Preloading initializes AWT, and on macOS AWT reads the appearance only once, when it is initialized.
-        // Hence, on macOS the preloading starts only after the appearance is applied from the preferences.
-        boolean deferPreloading = OsFamily.MAC_OS.isCurrent();
+        // Preloading initializes AWT, which reads the macOS appearance only once.
+        // Start it after loading the preferences and applying the appearance.
         Thread preloadFonts = new Thread(() -> {
             PreloadedJFrame.init();
             /** Pre-load into JVM available fonts (as it is very slow to initialize):
@@ -169,10 +169,6 @@ public class muCommander {
             }
             System.out.println("Preloading fonts completed in: " + (System.currentTimeMillis() - pre) + "ms");
         }, "Preload-Fonts");
-        if (!deferPreloading) {
-            preloadFonts.start();
-        }
-
         Path codeLocation = Paths.get(muCommander.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         if (codeLocation == null) {
             System.err.println("Failed to retrieve code location");
@@ -266,10 +262,11 @@ public class muCommander {
         logTimeSinceStart("Configuration applied");
         com.mucommander.conf.Activator.initialize(configuration.preferences);
 
-        if (deferPreloading) {
+        if (OsFamily.MAC_OS.isCurrent()) {
             applyMacOsAppearance();
-            preloadFonts.start();
+            AquaDarkMode.initializeStartupAppearance();
         }
+        preloadFonts.start();
 
         try {
             // Trigger static initialization of muCommander core
@@ -300,7 +297,9 @@ public class muCommander {
      * </p>
      */
     private static void applyMacOsAppearance() {
-        if (System.getProperty(AppearanceMode.APPLE_APPEARANCE_PROPERTY) != null) {
+        boolean explicitlyConfigured = System.getProperty(AppearanceMode.APPLE_APPEARANCE_PROPERTY) != null;
+        AquaDarkMode.setExplicitOverride(explicitlyConfigured);
+        if (explicitlyConfigured) {
             logTimeSinceStart("Appearance is set explicitly: "
                     + System.getProperty(AppearanceMode.APPLE_APPEARANCE_PROPERTY));
             return;

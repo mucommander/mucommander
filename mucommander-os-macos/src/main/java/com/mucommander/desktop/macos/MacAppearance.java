@@ -17,12 +17,19 @@
 
 package com.mucommander.desktop.macos;
 
+import java.lang.ref.Reference;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.mucommander.commons.runtime.OsVersion;
 import com.mucommander.conf.AppearanceMode;
+import com.sun.jna.Callback;
 import com.sun.jna.Library;
 import com.sun.jna.Native;
+import com.sun.jna.NativeLibrary;
 import com.sun.jna.Pointer;
 
 /**
@@ -53,7 +60,14 @@ final class MacAppearance {
 
         Pointer objc_msgSend(Pointer receiver, Pointer selector, String arg);
 
-        Pointer objc_msgSend(Pointer receiver, Pointer selector, Pointer arg1, Pointer arg2, boolean arg3);
+    }
+
+    private interface MainQueueCallback extends Callback {
+        void invoke(Pointer context);
+    }
+
+    private interface Dispatch extends Library {
+        void dispatch_async_f(Pointer queue, Pointer context, MainQueueCallback callback);
     }
 
     private MacAppearance() {
@@ -61,33 +75,76 @@ final class MacAppearance {
 
     /**
      * Applies the given appearance to the whole application. AppKit may only be touched from its main thread, so the
-     * change is handed over to it and this method returns before it is applied.
+     * change is handed over to it. This method must not be called on the Swing event dispatch thread.
      *
      * @param mode the appearance to apply
-     * @return <code>true</code> if the request was handed over to AppKit
+     * @return <code>true</code> if the request was applied by AppKit
      */
     static boolean apply(AppearanceMode mode) {
+        if (OsVersion.MAC_OS_10_14.isCurrentLower()) {
+            LOGGER.warn("Changing the application appearance requires macOS 10.14 or later");
+            return false;
+        }
         try {
-            ObjC objc = Native.load("objc", ObjC.class);
-
-            Pointer nsApp = objc.objc_msgSend(objc.objc_getClass("NSApplication"), objc.sel_registerName("sharedApplication"));
-
-            // A null appearance makes the application follow the system
-            Pointer appearance = null;
-            if (mode != AppearanceMode.SYSTEM) {
-                Pointer name = objc.objc_msgSend(objc.objc_getClass("NSString"),
-                        objc.sel_registerName("stringWithUTF8String:"), mode == AppearanceMode.DARK ? DARK_AQUA : AQUA);
-                appearance = objc.objc_msgSend(objc.objc_getClass("NSAppearance"),
-                        objc.sel_registerName("appearanceNamed:"), name);
+            Dispatch dispatch = Native.load("System", Dispatch.class);
+            Pointer mainQueue = NativeLibrary.getInstance("System").getGlobalVariableAddress("_dispatch_main_q");
+            CountDownLatch completed = new CountDownLatch(1);
+            AtomicBoolean applied = new AtomicBoolean();
+            MainQueueCallback callback = context -> {
+                try {
+                    applied.set(applyOnMainThread(mode));
+                } catch (RuntimeException | LinkageError e) {
+                    LOGGER.warn("Could not change the application appearance at runtime", e);
+                } finally {
+                    completed.countDown();
+                }
+            };
+            dispatch.dispatch_async_f(mainQueue, null, callback);
+            // JNA callbacks must remain reachable until the queued native call has completed.
+            boolean interrupted = false;
+            while (true) {
+                try {
+                    completed.await();
+                    break;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
             }
-
-            // Not waiting for the main thread: it may be waiting for the event dispatch thread we are called from
-            objc.objc_msgSend(nsApp, objc.sel_registerName("performSelectorOnMainThread:withObject:waitUntilDone:"),
-                    objc.sel_registerName("setAppearance:"), appearance, false);
-            return true;
-        } catch (Throwable e) {
+            Reference.reachabilityFence(callback);
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            return applied.get();
+        } catch (RuntimeException | LinkageError e) {
             LOGGER.warn("Could not change the application appearance at runtime", e);
             return false;
         }
+    }
+
+    private static boolean applyOnMainThread(AppearanceMode mode) {
+        ObjC objc = Native.load("objc", ObjC.class);
+
+        Pointer nsApp = objc.objc_msgSend(objc.objc_getClass("NSApplication"), objc.sel_registerName("sharedApplication"));
+        Pointer setAppearance = objc.sel_registerName("setAppearance:");
+        if (nsApp == null || objc.objc_msgSend(nsApp, objc.sel_registerName("respondsToSelector:"), setAppearance) == null) {
+            LOGGER.warn("The application does not support changing its appearance");
+            return false;
+        }
+
+        // A null appearance makes the application follow the system
+        Pointer appearance = null;
+        if (mode != AppearanceMode.SYSTEM) {
+            Pointer name = objc.objc_msgSend(objc.objc_getClass("NSString"),
+                    objc.sel_registerName("stringWithUTF8String:"), mode == AppearanceMode.DARK ? DARK_AQUA : AQUA);
+            appearance = objc.objc_msgSend(objc.objc_getClass("NSAppearance"),
+                    objc.sel_registerName("appearanceNamed:"), name);
+            if (appearance == null) {
+                LOGGER.warn("Could not obtain the requested application appearance");
+                return false;
+            }
+        }
+
+        objc.objc_msgSend(nsApp, setAppearance, appearance);
+        return true;
     }
 }

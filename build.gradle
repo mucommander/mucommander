@@ -67,6 +67,10 @@ tasks.register('printVersionName') {
 
 repositories {
     mavenCentral()
+    maven {
+        url 'https://jitpack.io'
+        content { includeGroup 'com.github.Dansoftowner' }
+    }
 }
 
 ext.nonModulePathJpmsModules = [
@@ -271,6 +275,7 @@ dependencies {
     implementation 'org.slf4j:slf4j-api:2.0.17'
     implementation 'ch.qos.logback:logback-core:1.5.37'
     implementation 'ch.qos.logback:logback-classic:1.5.37'
+    runtimeOnly 'org.jetbrains:annotations:26.0.2-1'
 
     // Add direct dependencies on JPMS modules for compilation
     implementation project(':mucommander-core')
@@ -411,7 +416,7 @@ tasks.register('runJpms', JavaExec) {
          it.name == 'libguestfs.jar' ||
          it.name == 'vim25.jar') &&
         !it.path.contains('/mucommander/') &&
-        !it.name.startsWith('annotations-') &&
+        (!it.name.startsWith('annotations-') || it.path.contains('/org.jetbrains/annotations/')) &&
         !it.name.contains('vappearances') &&
         !it.name.startsWith('jnr-') &&
         !it.name.contains('javax.activation') &&
@@ -714,7 +719,7 @@ tasks.register('createJpmsPackaging') {
                 // Exclude errorprone-annotations - causes split package conflicts
                 file.name.contains('error_prone_annotations') ||
                 file.name.contains('errorprone-annotations') ||
-                // Exclude jetbrains annotations - embedded in jetbrains-jediterm
+                // Exclude older JetBrains annotations
                 file.name.startsWith('annotations-13.') ||
                 // Exclude checker-qual - embedded in main JAR
                 file.name.startsWith('checker-qual-')) {
