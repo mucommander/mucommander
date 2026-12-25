@@ -20,8 +20,14 @@ package com.mucommander.ui.laf;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
+import javax.swing.SwingUtilities;
 import org.testng.annotations.Test;
 
 import com.mucommander.conf.AppearanceMode;
@@ -84,6 +90,135 @@ public class AquaDarkModeTest {
     public void runtimeChangeIsRefusedWithoutNativeSupport() {
         AquaDarkMode.setNativeAppearanceApplier(null);
 
-        assertFalse(AquaDarkMode.applyAtRuntime(AppearanceMode.DARK));
+        assertFalse(AquaDarkMode.applyAtRuntime(AppearanceMode.DARK, applied -> {}));
+    }
+
+    @Test
+    public void explicitOverridePreventsRuntimeChanges() {
+        AtomicBoolean called = new AtomicBoolean();
+        AquaDarkMode.setNativeAppearanceApplier(mode -> {
+            called.set(true);
+            return true;
+        });
+        AquaDarkMode.setExplicitOverride(true);
+        try {
+            assertFalse(AquaDarkMode.applyAtRuntime(AppearanceMode.DARK, applied -> {}));
+            assertFalse(called.get());
+        } finally {
+            AquaDarkMode.setExplicitOverride(false);
+            AquaDarkMode.setNativeAppearanceApplier(null);
+        }
+    }
+
+    @Test
+    public void laterSelectionWinsWhenNativeChangeIsStillRunning() throws Exception {
+        AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean staleCompletion = new AtomicBoolean();
+        AquaDarkMode.setNativeAppearanceApplier(mode -> {
+            if (mode == AppearanceMode.LIGHT) {
+                entered.countDown();
+                try {
+                    if (!release.await(5, TimeUnit.SECONDS)) {
+                        return false;
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return true;
+        });
+        try {
+            assertTrue(AquaDarkMode.applyAtRuntime(AppearanceMode.LIGHT, applied -> staleCompletion.set(true)));
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            CountDownLatch completed = new CountDownLatch(1);
+            assertTrue(AquaDarkMode.applyAtRuntime(AppearanceMode.DARK, applied -> completed.countDown()));
+            release.countDown();
+            assertTrue(completed.await(5, TimeUnit.SECONDS));
+            assertTrue(AquaDarkMode.isDarkAppearance());
+            assertFalse(staleCompletion.get());
+        } finally {
+            release.countDown();
+            AquaDarkMode.setNativeAppearanceApplier(null);
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    @Test
+    public void failedNativeChangeIsReportedOnEventThread() throws InterruptedException {
+        CountDownLatch completed = new CountDownLatch(1);
+        AtomicBoolean failureOnEdt = new AtomicBoolean();
+        AquaDarkMode.setNativeAppearanceApplier(mode -> false);
+        try {
+            assertTrue(AquaDarkMode.applyAtRuntime(AppearanceMode.DARK, applied -> {
+                failureOnEdt.set(!applied && SwingUtilities.isEventDispatchThread());
+                completed.countDown();
+            }));
+            assertTrue(completed.await(5, TimeUnit.SECONDS));
+            assertTrue(failureOnEdt.get());
+        } finally {
+            AquaDarkMode.setNativeAppearanceApplier(null);
+        }
+    }
+
+    @Test
+    public void systemChangesFollowStartupModeAndRespectFixedMode() throws Exception {
+        AquaDarkMode.initializeStartupAppearance("system", () -> false);
+        AquaDarkMode.setExplicitOverride(true);
+        CompletableFuture<Consumer<Boolean>> listener = new CompletableFuture<>();
+        AquaDarkMode.registerSystemAppearanceListener(() -> false, listener::complete);
+        Consumer<Boolean> notifyChange;
+        try {
+            notifyChange = listener.get(5, TimeUnit.SECONDS);
+
+            notifyChange.accept(true);
+            awaitAppearance(true);
+            notifyChange.accept(false);
+            awaitAppearance(false);
+        } finally {
+            AquaDarkMode.setExplicitOverride(false);
+        }
+
+        AtomicBoolean applierOnEdt = new AtomicBoolean(true);
+        AquaDarkMode.setNativeAppearanceApplier(mode -> {
+            applierOnEdt.set(SwingUtilities.isEventDispatchThread());
+            return true;
+        });
+        try {
+            applyAndWait(AppearanceMode.DARK);
+            assertTrue(AquaDarkMode.isDarkAppearance());
+            assertFalse(applierOnEdt.get());
+
+            notifyChange.accept(false);
+            applyAndWait(AppearanceMode.DARK);
+            assertTrue(AquaDarkMode.isDarkAppearance());
+
+            applyAndWait(AppearanceMode.LIGHT);
+            assertFalse(AquaDarkMode.isDarkAppearance());
+        } finally {
+            AquaDarkMode.setNativeAppearanceApplier(null);
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    private static void applyAndWait(AppearanceMode mode) throws InterruptedException {
+        CountDownLatch completed = new CountDownLatch(1);
+        AtomicBoolean successOnEdt = new AtomicBoolean();
+        assertTrue(AquaDarkMode.applyAtRuntime(mode, applied -> {
+            successOnEdt.set(applied && SwingUtilities.isEventDispatchThread());
+            completed.countDown();
+        }));
+        assertTrue(completed.await(5, TimeUnit.SECONDS), "appearance change did not complete");
+        assertTrue(successOnEdt.get());
+    }
+
+    private static void awaitAppearance(boolean dark) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (AquaDarkMode.isDarkAppearance() != dark && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertTrue(AquaDarkMode.isDarkAppearance() == dark, "system appearance was not synchronized");
     }
 }
