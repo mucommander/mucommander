@@ -47,7 +47,6 @@ import org.slf4j.LoggerFactory;
 
 import com.mucommander.commons.file.AbstractFile;
 import com.mucommander.commons.file.FileFactory;
-import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.commons.util.ui.layout.ProportionalGridPanel;
 import com.mucommander.commons.util.ui.layout.YBoxPanel;
 import com.mucommander.conf.AppearanceMode;
@@ -112,7 +111,7 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
     private PrefComboBox<String> lookAndFeelComboBox;
     /**
      * Combo box containing the appearances (light, dark, same as the system) of the windows.
-     * It exists on macOS only, on other platforms it is <code>null</code>.
+     * It exists when the current platform supports system theme detection.
      */
     private PrefComboBox<AppearanceMode> appearanceModeComboBox;
     /**
@@ -370,7 +369,7 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
         flowPanel.add(new JLabel(dial = new SpinningDial()));
         lnfPanel.add(flowPanel);
 
-        if (OsFamily.MAC_OS.isCurrent()) {
+        if (AquaDarkMode.isSystemAppearanceSupported()) {
             lnfPanel.add(createAppearanceModePanel());
         }
 
@@ -379,7 +378,6 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
 
     /**
      * Creates the panel that allows to choose the appearance (light, dark or the same as the system) of the windows.
-     * The appearance is applied when muCommander starts, so a change takes effect after a restart.
      *
      * @return the appearance panel.
      */
@@ -394,6 +392,9 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
             appearanceModeComboBox.addItem(mode);
         }
         appearanceModeComboBox.setSelectedItem(getStoredAppearanceMode());
+        if (com.mucommander.commons.runtime.OsFamily.WINDOWS.isCurrent()) {
+            appearanceModeComboBox.setToolTipText(Translator.get("prefs_dialog.appearance_mode.windows_titlebar"));
+        }
         if (AquaDarkMode.hasExplicitOverride()) {
             appearanceModeComboBox.setEnabled(false);
             appearanceModeComboBox.setToolTipText(Translator.get("prefs_dialog.appearance_mode.override"));

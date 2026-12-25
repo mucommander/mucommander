@@ -262,9 +262,13 @@ public class muCommander {
         logTimeSinceStart("Configuration applied");
         com.mucommander.conf.Activator.initialize(configuration.preferences);
 
+        AppearanceMode appearanceMode = AppearanceMode.fromString(MuConfigurations.getPreferences()
+                .getVariable(MuPreference.APPEARANCE_MODE, MuPreferences.DEFAULT_APPEARANCE_MODE));
         if (OsFamily.MAC_OS.isCurrent()) {
             applyMacOsAppearance();
             AquaDarkMode.initializeStartupAppearance();
+        } else {
+            AquaDarkMode.initializeStartupAppearance(appearanceMode);
         }
         preloadFonts.start();
 

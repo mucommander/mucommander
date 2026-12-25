@@ -75,7 +75,9 @@ open module org.mucommander.core {
     exports com.mucommander.ui.icon;
     exports com.mucommander.ui.laf to
         org.mucommander,
-        org.mucommander.os.macos;
+        org.mucommander.os.macos,
+        org.mucommander.os.linux,
+        org.mucommander.os.win;
     exports com.mucommander.ui.text;
     exports com.mucommander.ui.theme;
     exports com.mucommander.snapshot;
@@ -90,7 +92,7 @@ open module org.mucommander.core {
     uses com.mucommander.protocol.ui.ProtocolPanelProvider;
     uses com.mucommander.module.OperatingSystemService;
     uses com.mucommander.module.BrowsableItemsMenuService;
-    uses com.mucommander.ui.laf.SystemThemeDetector;
+    uses com.mucommander.os.api.SystemThemeDetector;
 
     // Service provision
     provides com.mucommander.os.api.CoreService

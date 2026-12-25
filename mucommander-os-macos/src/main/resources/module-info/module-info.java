@@ -37,7 +37,6 @@ module org.mucommander.os.macos {
     requires java.desktop;
     requires com.sun.jna;
     requires com.sun.jna.platform;
-    requires com.jthemedetector;
 
     exports com.mucommander.desktop.macos;
     opens com.mucommander.desktop.macos to com.sun.jna;
@@ -46,6 +45,4 @@ module org.mucommander.os.macos {
 
     provides OperatingSystemService
         with com.mucommander.desktop.macos.MacOSOperatingSystemServiceProvider;
-    provides com.mucommander.ui.laf.SystemThemeDetector
-        with com.mucommander.desktop.macos.MacSystemThemeDetector;
 }

@@ -22,7 +22,6 @@ import static org.testng.Assert.assertTrue;
 
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
-import java.util.ServiceLoader;
 
 import org.testng.SkipException;
 import org.testng.annotations.Test;
@@ -30,7 +29,6 @@ import org.testng.annotations.Test;
 import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.commons.runtime.OsVersion;
 import com.mucommander.conf.AppearanceMode;
-import com.mucommander.ui.laf.SystemThemeDetector;
 import com.sun.jna.Library;
 import com.sun.jna.Native;
 import com.sun.jna.Pointer;
@@ -40,12 +38,6 @@ public class MacAppearanceTest {
         Pointer objc_getClass(String name);
         Pointer sel_registerName(String name);
         Pointer objc_msgSend(Pointer receiver, Pointer selector);
-    }
-
-    @Test
-    public void registersSystemThemeDetectorService() {
-        assertTrue(ServiceLoader.load(SystemThemeDetector.class).stream()
-                .anyMatch(provider -> provider.type() == MacSystemThemeDetector.class));
     }
 
     @Test(timeOut = 10000)
