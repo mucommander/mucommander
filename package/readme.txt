@@ -39,7 +39,7 @@ New features:
 - Support creating password-protected zip files, encrypted with AES-256.
 - Added 'Show folders size' to the View menu to calculate and display sizes for all folders in the active panel without selecting them first.
 - Added two look and feels for macOS: FlatLaf macOS Light, and FlatLaf macOS Dark.
-- macOS: optional dark mode for window decorations - Preferences > Appearance: Light / Dark / Same as system. The system setting is followed dynamically; an explicit apple.awt.application.appearance JVM property takes precedence.
+- Choose Light, Dark or system appearance on supported macOS, Windows and GNOME desktops.
 
 Improvements:
 - Terminal: Font and color updates now apply instantly.

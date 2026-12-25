@@ -27,6 +27,7 @@ dependencies {
     testImplementation(platform('org.junit:junit-bom:5.14.1'))
     testImplementation('org.junit.jupiter:junit-jupiter')
     testRuntimeOnly('org.junit.platform:junit-platform-launcher')
+    testImplementation 'net.java.dev.jna:jna-platform:5.5.0'
 }
 
 test {

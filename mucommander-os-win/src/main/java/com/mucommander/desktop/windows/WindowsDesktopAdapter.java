@@ -27,6 +27,7 @@ import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.desktop.DefaultDesktopAdapter;
 import com.mucommander.desktop.DesktopInitialisationException;
 import com.mucommander.desktop.TrashProvider;
+import com.mucommander.ui.laf.AquaDarkMode;
 
 /**
  * @author Nicolas Rinaudo
@@ -54,6 +55,9 @@ class WindowsDesktopAdapter extends DefaultDesktopAdapter {
             CommandManager.registerDefaultCommand(new Command(CommandManager.CMD_OPENER_ALIAS, CMD_OPENER_COMMAND, CommandType.SYSTEM_COMMAND, null));
 
             CommandManager.registerDefaultAssociation(CommandManager.EXE_OPENER_ALIAS, new RegexpFilenameFilter(EXE_REGEXP, false));
+            AquaDarkMode.setNativeAppearanceApplier(WindowsDarkTitleBar::apply);
+            WindowsDarkTitleBar.install();
+            AquaDarkMode.registerSystemAppearanceListener();
         } catch(CommandException e) {throw new DesktopInitialisationException(e);}
     }
 
