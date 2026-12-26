@@ -67,6 +67,8 @@ import javax.swing.SwingUtilities;
  */
 public class Application {
     private static final Logger LOGGER = LoggerFactory.getLogger(Application.class);
+    /** Logger whose output goes to the log file only (see logback.xml), for details that silent mode keeps off stdout. */
+    private static final Logger FILE_ONLY_LOGGER = LoggerFactory.getLogger("com.mucommander.FileOnly");
 
     // - Class fields -----------------------------------------------------------
     // --------------------------------------------------------------------------
@@ -379,6 +381,8 @@ public class Application {
                 }
             });
 
+            // These steps depend on each other and must run in this order: custom commands override the ones
+            // registered by the desktop, and associations refer to registered commands.
             executor.execute(() -> {
                 // Initializes the desktop.
                 try {
@@ -386,14 +390,15 @@ public class Application {
                 } catch (Exception e) {
                     printError("Could not initialize desktop", e, true);
                 }
-            });
 
-            executor.execute(() -> {
                 // Loads custom commands
                 printStartupMessage(splashScreenProvider, "Loading file associations..."); // TODO Localize those messages.....
                 try {
                     CommandManager.loadCommands();
                 } catch (Exception e) {
+                    // Logged before printFileError, which exits when warnings are fatal.
+                    // In silent mode the exception details must not reach stdout, but are kept in the log file
+                    (activator.silent() ? FILE_ONLY_LOGGER : LOGGER).error("Could not load custom commands", e);
                     printFileError("Could not load custom commands", e, activator.fatalWarnings());
                 }
 
@@ -406,9 +411,7 @@ public class Application {
                     LOGGER.debug("Caught exception", e);
                     // There's really nothing we can do about this...
                 }
-            });
 
-            executor.execute(() -> {
                 try {
                     com.mucommander.command.CommandManager.loadAssociations();
                 } catch (Exception e) {
