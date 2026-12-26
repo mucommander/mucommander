@@ -74,6 +74,7 @@ public final class AquaDarkMode {
 
     private static volatile boolean runtimeDark;
     private static volatile boolean followsSystem;
+    private static volatile boolean mapLookAndFeel;
 
     private static volatile boolean explicitOverride;
 
@@ -128,20 +129,42 @@ public final class AquaDarkMode {
      * This method must not be called on the Swing event dispatch thread.
      */
     public static void initializeStartupAppearance() {
+        initializeStartupAppearance(true);
+    }
+
+    /**
+     * Initializes macOS appearance and enables Look and Feel mapping only for a saved appearance selection.
+     *
+     * @param appearanceSelected whether an appearance preference was explicitly saved
+     */
+    public static void initializeStartupAppearance(boolean appearanceSelected) {
         initializeStartupAppearance(System.getProperty(APPLE_APPEARANCE_PROPERTY), AquaDarkMode::osIsDark);
+        mapLookAndFeel = appearanceSelected;
     }
 
     /**
      * Initializes the appearance on platforms that do not use the macOS JVM appearance property.
      */
     public static void initializeStartupAppearance(AppearanceMode mode) {
+        initializeStartupAppearance(mode, true);
+    }
+
+    /**
+     * Initializes appearance and enables Look and Feel mapping only for a saved appearance selection.
+     *
+     * @param mode the startup appearance
+     * @param appearanceSelected whether an appearance preference was explicitly saved
+     */
+    public static void initializeStartupAppearance(AppearanceMode mode, boolean appearanceSelected) {
         followsSystem = mode == AppearanceMode.SYSTEM;
         runtimeDark = mode == AppearanceMode.DARK || (followsSystem && osIsDark());
+        mapLookAndFeel = appearanceSelected;
     }
 
     static void initializeStartupAppearance(String appearance, BooleanSupplier osIsDark) {
         followsSystem = isSystemAppearance(appearance);
         runtimeDark = isDark(appearance, osIsDark);
+        mapLookAndFeel = true;
     }
 
     /**
@@ -183,6 +206,7 @@ public final class AquaDarkMode {
                 applied = false;
             }
             if (applied) {
+                mapLookAndFeel = true;
                 refreshOnEventThread();
             } else {
                 followsSystem = previousFollowsSystem;
@@ -313,8 +337,8 @@ public final class AquaDarkMode {
      * Other Look and Feels are kept unchanged.
      */
     public static String getLookAndFeelForCurrentAppearance(String lookAndFeelClass) {
-        if (lookAndFeelClass == null) {
-            return null;
+        if (lookAndFeelClass == null || !mapLookAndFeel) {
+            return lookAndFeelClass;
         }
         if (runtimeDark) {
             if (lookAndFeelClass.equals("com.formdev.flatlaf.FlatLightLaf")) {

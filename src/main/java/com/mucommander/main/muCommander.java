@@ -26,7 +26,6 @@ import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.conf.AppearanceMode;
 import com.mucommander.conf.MuConfigurations;
 import com.mucommander.conf.MuPreference;
-import com.mucommander.conf.MuPreferences;
 import com.mucommander.preload.PreloadedJFrame;
 import com.mucommander.ui.laf.AquaDarkMode;
 import org.slf4j.LoggerFactory;
@@ -262,13 +261,13 @@ public class muCommander {
         logTimeSinceStart("Configuration applied");
         com.mucommander.conf.Activator.initialize(configuration.preferences);
 
-        AppearanceMode appearanceMode = AppearanceMode.fromString(MuConfigurations.getPreferences()
-                .getVariable(MuPreference.APPEARANCE_MODE, MuPreferences.DEFAULT_APPEARANCE_MODE));
+        String savedAppearance = MuConfigurations.getPreferences().getVariable(MuPreference.APPEARANCE_MODE);
+        AppearanceMode appearanceMode = AppearanceMode.fromString(savedAppearance);
         if (OsFamily.MAC_OS.isCurrent()) {
-            applyMacOsAppearance();
-            AquaDarkMode.initializeStartupAppearance();
+            applyMacOsAppearance(appearanceMode);
+            AquaDarkMode.initializeStartupAppearance(savedAppearance != null);
         } else {
-            AquaDarkMode.initializeStartupAppearance(appearanceMode);
+            AquaDarkMode.initializeStartupAppearance(appearanceMode, savedAppearance != null);
         }
         preloadFonts.start();
 
@@ -299,8 +298,10 @@ public class muCommander {
      * <p>
      * Must be called on macOS only, after the preferences were loaded.
      * </p>
+     *
+     * @param mode the startup appearance
      */
-    private static void applyMacOsAppearance() {
+    private static void applyMacOsAppearance(AppearanceMode mode) {
         boolean explicitlyConfigured = System.getProperty(AquaDarkMode.APPLE_APPEARANCE_PROPERTY) != null;
         AquaDarkMode.setExplicitOverride(explicitlyConfigured);
         if (explicitlyConfigured) {
@@ -309,8 +310,6 @@ public class muCommander {
             return;
         }
 
-        AppearanceMode mode = AppearanceMode.fromString(MuConfigurations.getPreferences()
-                .getVariable(MuPreference.APPEARANCE_MODE, MuPreferences.DEFAULT_APPEARANCE_MODE));
         String appleAppearance = AquaDarkMode.toAppleAppearance(mode);
         if (appleAppearance != null) {
             System.setProperty(AquaDarkMode.APPLE_APPEARANCE_PROPERTY, appleAppearance);
