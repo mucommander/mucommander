@@ -67,6 +67,8 @@ import javax.swing.SwingUtilities;
  */
 public class Application {
     private static final Logger LOGGER = LoggerFactory.getLogger(Application.class);
+    /** Logger whose output goes to the log file only (see logback.xml), for details that silent mode keeps off stdout. */
+    private static final Logger FILE_ONLY_LOGGER = LoggerFactory.getLogger("com.mucommander.FileOnly");
 
     // - Class fields -----------------------------------------------------------
     // --------------------------------------------------------------------------
@@ -395,7 +397,8 @@ public class Application {
                     CommandManager.loadCommands();
                 } catch (Exception e) {
                     printFileError("Could not load custom commands", e, activator.fatalWarnings());
-                    LOGGER.error("Could not load custom commands", e);
+                    // In silent mode the exception details must not reach stdout, but are kept in the log file
+                    (activator.silent() ? FILE_ONLY_LOGGER : LOGGER).error("Could not load custom commands", e);
                 }
 
                 // Migrates the custom editor and custom viewer if necessary.
