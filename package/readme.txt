@@ -53,6 +53,7 @@ Bug fixes:
 - Hide the breadcrumbs component when navigating away from application window while holding down the ctrl/cmd key.
 - Dynamically update the path displayed in the breadcrumbs component in case the current path changes while its displayed.
 - S3 bookmarks can now be opened even when their AWS credentials have not been previously stored.
+- Fixed custom commands (and the "Open with" menu) not loading on Windows after restart.
 
 Known issues:
 - Some translations may not be up-to-date.
