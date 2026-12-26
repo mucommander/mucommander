@@ -589,6 +589,23 @@ public class MainFrame implements LocationListener {
         terminalIntegration.toggleTerminal();
     }
 
+    public boolean isTerminalVisible() {
+        return terminalIntegration.isTerminalVisible();
+    }
+
+    public boolean isTerminalMaximized() {
+        return terminalIntegration.isTerminalMaximized();
+    }
+
+    public int getTerminalDividerLocation() {
+        return terminalIntegration.getTerminalDividerLocation();
+    }
+
+    public void restoreTerminalLayout(int dividerLocation, boolean maximized) {
+        terminalIntegration.restoreTerminalLayout(dividerLocation, maximized);
+    }
+
+
     /**
      * Specifies how folder panels are split: if true is passed, the folder panels will be split vertically
      * (default), horizontally otherwise.
