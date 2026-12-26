@@ -395,6 +395,7 @@ public class Application {
                     CommandManager.loadCommands();
                 } catch (Exception e) {
                     printFileError("Could not load custom commands", e, activator.fatalWarnings());
+                    LOGGER.error("Could not load custom commands", e);
                 }
 
                 // Migrates the custom editor and custom viewer if necessary.
