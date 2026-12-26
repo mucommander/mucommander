@@ -47,7 +47,7 @@ Improvements:
 - After selecting a bookmark from the drive menu, focus now moves to the folder’s file table.
 
 Localization:
--
+- Added Afrikaans.
 
 Bug fixes:
 - Hide the breadcrumbs component when navigating away from application window while holding down the ctrl/cmd key.
