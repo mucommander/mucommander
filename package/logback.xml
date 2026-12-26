@@ -19,7 +19,7 @@
         </encoder>
     </appender> 
     <!-- Logs that must reach the log file only, not stdout (e.g. exception details in silent mode) -->
-    <logger name="com.mucommander.FileOnly" level="all" additivity="false">
+    <logger name="com.mucommander.FileOnly" additivity="false">
         <appender-ref ref="FILE" />
     </logger>
     <root level="all"> 
