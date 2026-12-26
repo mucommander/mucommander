@@ -396,9 +396,10 @@ public class Application {
                 try {
                     CommandManager.loadCommands();
                 } catch (Exception e) {
-                    printFileError("Could not load custom commands", e, activator.fatalWarnings());
+                    // Logged before printFileError, which exits when warnings are fatal.
                     // In silent mode the exception details must not reach stdout, but are kept in the log file
                     (activator.silent() ? FILE_ONLY_LOGGER : LOGGER).error("Could not load custom commands", e);
+                    printFileError("Could not load custom commands", e, activator.fatalWarnings());
                 }
 
                 // Migrates the custom editor and custom viewer if necessary.
