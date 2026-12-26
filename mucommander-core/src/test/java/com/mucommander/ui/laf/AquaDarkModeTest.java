@@ -153,6 +153,100 @@ public class AquaDarkModeTest {
     }
 
     @Test
+    public void missingAppearancePreservesSavedLookAndFeelUntilExplicitSelection() throws Exception {
+        String dark = "com.formdev.flatlaf.FlatDarkLaf";
+        String darcula = "com.formdev.flatlaf.FlatDarculaLaf";
+        AquaDarkMode.setExplicitOverride(false);
+        AquaDarkMode.setNativeAppearanceApplier(null);
+        try {
+            AquaDarkMode.initializeStartupAppearance(AppearanceMode.LIGHT, false);
+            assertEquals(AquaDarkMode.getLookAndFeelForCurrentAppearance(dark), dark);
+            assertEquals(AquaDarkMode.getLookAndFeelForCurrentAppearance(darcula), darcula);
+
+            applyAndWait(AppearanceMode.LIGHT);
+            assertEquals(AquaDarkMode.getLookAndFeelForCurrentAppearance(dark), "com.formdev.flatlaf.FlatLightLaf");
+            assertEquals(AquaDarkMode.getLookAndFeelForCurrentAppearance(darcula), "com.formdev.flatlaf.FlatIntelliJLaf");
+
+            AquaDarkMode.initializeStartupAppearance(AppearanceMode.LIGHT, false);
+            assertEquals(AquaDarkMode.getLookAndFeelForCurrentAppearance(dark), dark);
+        } finally {
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    @Test
+    public void failedAppearanceSelectionDoesNotEnableLookAndFeelMapping() throws Exception {
+        String dark = "com.formdev.flatlaf.FlatDarkLaf";
+        AquaDarkMode.initializeStartupAppearance(AppearanceMode.LIGHT, false);
+        AquaDarkMode.setExplicitOverride(false);
+        AquaDarkMode.setNativeAppearanceApplier(mode -> false);
+        CountDownLatch completed = new CountDownLatch(1);
+        AtomicBoolean applied = new AtomicBoolean(true);
+        try {
+            assertTrue(AquaDarkMode.applyAtRuntime(AppearanceMode.LIGHT, result -> {
+                applied.set(result);
+                completed.countDown();
+            }));
+            assertTrue(completed.await(5, TimeUnit.SECONDS));
+            assertFalse(applied.get());
+            assertEquals(AquaDarkMode.getLookAndFeelForCurrentAppearance(dark), dark);
+        } finally {
+            AquaDarkMode.setNativeAppearanceApplier(null);
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    @Test
+    public void explicitSystemSelectionMapsLegacyDarkLookAndFeelWhenSystemIsLight() throws Exception {
+        AquaDarkMode.initializeStartupAppearance(AppearanceMode.LIGHT, false);
+        AquaDarkMode.setExplicitOverride(false);
+        AquaDarkMode.setNativeAppearanceApplier(null);
+        AquaDarkMode.setSystemThemeDetector(new SystemThemeDetector() {
+            @Override
+            public boolean isSupported() {
+                return true;
+            }
+
+            @Override
+            public boolean isDark() {
+                return false;
+            }
+
+            @Override
+            public void registerListener(Consumer<Boolean> listener) {
+            }
+        });
+        try {
+            applyAndWait(AppearanceMode.SYSTEM);
+            assertEquals(AquaDarkMode.getLookAndFeelForCurrentAppearance("com.formdev.flatlaf.FlatDarkLaf"),
+                    "com.formdev.flatlaf.FlatLightLaf");
+        } finally {
+            AquaDarkMode.setSystemThemeDetector(null);
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    @Test
+    public void explicitApplePropertyDoesNotChangeLegacyLookAndFeel() {
+        String property = AquaDarkMode.APPLE_APPEARANCE_PROPERTY;
+        String previous = System.getProperty(property);
+        try {
+            System.setProperty(property, "NSAppearanceNameDarkAqua");
+            AquaDarkMode.initializeStartupAppearance(false);
+            assertTrue(AquaDarkMode.isDarkAppearance());
+            assertEquals(AquaDarkMode.getLookAndFeelForCurrentAppearance("com.formdev.flatlaf.FlatLightLaf"),
+                    "com.formdev.flatlaf.FlatLightLaf");
+        } finally {
+            if (previous == null) {
+                System.clearProperty(property);
+            } else {
+                System.setProperty(property, previous);
+            }
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    @Test
     public void runtimeChangeWorksWithoutNativeAppearanceApplier() throws InterruptedException {
         AquaDarkMode.setNativeAppearanceApplier(null);
 
