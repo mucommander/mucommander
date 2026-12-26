@@ -37,7 +37,7 @@ public class WindowsCmdCommand extends Command {
     @Override
     protected String getKeywordReplacement(char keyword, AbstractFile file) {
         String replacement = super.getKeywordReplacement(keyword, file);
-        if (OsFamily.WINDOWS.isCurrent() && DesktopManager.isApplication(file))
+        if (DesktopManager.isApplication(file))
             switch(keyword) {
             case Command.KEYWORD_PATH:
             case Command.KEYWORD_NAME:
