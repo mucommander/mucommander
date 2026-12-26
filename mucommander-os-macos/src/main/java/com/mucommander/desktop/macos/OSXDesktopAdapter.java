@@ -43,6 +43,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.SwingConstants;
 
 import com.mucommander.commons.runtime.JavaVersion;
+import com.mucommander.commons.runtime.OsVersion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -60,6 +61,7 @@ import com.mucommander.commons.file.AbstractFile;
 import com.mucommander.commons.file.FileFactory;
 import com.mucommander.commons.file.protocol.local.LocalFile;
 import com.mucommander.commons.runtime.OsFamily;
+import com.mucommander.commons.runtime.OsVersion;
 import com.mucommander.commons.util.Pair;
 import com.mucommander.commons.util.StringUtils;
 import com.mucommander.commons.util.ui.text.MultiLineLabel;
@@ -71,6 +73,7 @@ import com.mucommander.os.notifier.AbstractNotifier;
 import com.mucommander.translator.Translator;
 import com.mucommander.ui.dialog.InformationDialog;
 import com.mucommander.ui.icon.FileIcons;
+import com.mucommander.ui.laf.AquaDarkMode;
 import com.mucommander.ui.macos.AppleScript;
 import com.mucommander.ui.macos.OSXIntegration;
 import com.mucommander.ui.macos.TabbedPaneUICustomizer;
@@ -131,6 +134,12 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
             CommandManager.registerDefaultCommand(new Command(CommandManager.CMD_OPENER_ALIAS, CMD_OPENER_COMMAND, CommandType.SYSTEM_COMMAND, null));
 
             new OSXIntegration();
+
+            // Lets the preferences change the appearance without a restart
+            AquaDarkMode.setNativeAppearanceApplier(MacAppearance::apply);
+            if (OsVersion.MAC_OS_10_14.isCurrentOrHigher()) {
+                AquaDarkMode.registerSystemAppearanceListener();
+            }
         }
         catch(CommandException e) {throw new DesktopInitialisationException(e);}
     }

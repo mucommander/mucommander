@@ -39,6 +39,7 @@ module org.mucommander.os.macos {
     requires com.sun.jna.platform;
 
     exports com.mucommander.desktop.macos;
+    opens com.mucommander.desktop.macos to com.sun.jna;
 
     uses com.mucommander.os.api.CoreService;
 

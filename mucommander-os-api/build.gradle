@@ -15,8 +15,6 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-repositories.mavenCentral()
-
 dependencies {
     api project(":mucommander-commons-file")
     api project(":mucommander-command")

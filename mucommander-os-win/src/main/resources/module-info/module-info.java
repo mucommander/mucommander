@@ -23,13 +23,18 @@ import com.mucommander.module.OperatingSystemService;
  * Provides the Windows desktop adapter and its trash (Recycle Bin) provider.
  */
 module org.mucommander.os.win {
+    requires java.desktop;
+    requires com.sun.jna;
+    requires org.slf4j;
     requires org.mucommander.command;
     requires org.mucommander.commons.file;
     requires org.mucommander.commons.runtime;
     requires org.mucommander.core;
     requires org.mucommander.os.api;
+    requires org.mucommander.preferences;
 
     exports com.mucommander.desktop.windows;
+    opens com.mucommander.desktop.windows to com.sun.jna;
 
     provides OperatingSystemService
         with com.mucommander.desktop.windows.WindowsOperatingSystemServiceProvider;
