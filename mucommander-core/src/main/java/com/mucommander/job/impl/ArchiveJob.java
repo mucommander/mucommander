@@ -41,6 +41,7 @@ import com.mucommander.ui.main.MainFrame;
 
 /**
  * This FileJob is responsible for compressing a set of files into an archive file.
+ * Entry names are relative to the source folder, including when it is a filesystem root.
  *
  * @author Maxence Bernard
  */
@@ -50,8 +51,8 @@ public class ArchiveJob extends TransferFileJob {
     /** Destination archive file */
     private AbstractFile destFile;
 
-    /** Base destination folder's path */
-    private String baseFolderPath;
+    /** Length of the source path including its trailing separator. */
+    private final int baseFolderPathLength;
 
     /** Archiver instance that does the actual archiving */
     private Archiver archiver;
@@ -88,7 +89,8 @@ public class ArchiveJob extends TransferFileJob {
         this.archiveComment = archiveComment;
         this.archivePassword = archivePassword;
 
-        this.baseFolderPath = getBaseSourceFolder().getAbsolutePath(false);
+        // A filesystem root already ends in a separator.
+        this.baseFolderPathLength = getBaseSourceFolder().getAbsolutePath(true).length();
     }
 
 
@@ -96,13 +98,16 @@ public class ArchiveJob extends TransferFileJob {
     // TransferFileJob implementation //
     ////////////////////////////////////
 
+    String getEntryRelativePath(AbstractFile file) {
+        return file.getAbsolutePath(false).substring(baseFolderPathLength);
+    }
+
     @Override
     protected boolean processFile(AbstractFile file, Object recurseParams) {
         if (getState() == FileJobState.INTERRUPTED)
             return false;
 
-        String filePath = file.getAbsolutePath(false);
-        String entryRelativePath = filePath.substring(baseFolderPath.length()+1, filePath.length());
+        String entryRelativePath = getEntryRelativePath(file);
 
         // Process current file
         do {		// Loop for retry
