@@ -450,12 +450,14 @@ tasks.register('runJpms', JavaExec) {
     // External dependencies only (not our subprojects' compiled classes)
     // Include local JARs from libs directories (libguestfs.jar, jadb.jar, vim25.jar, etc.)
     def externalDeps = runtimeClasspathFiles.filter {
-        (!it.path.contains('/mucommander-') ||
+        // Normalize separators so the path checks below also match on Windows
+        def path = it.path.replace(File.separatorChar, '/' as char)
+        (!path.contains('/mucommander-') ||
          it.name == 'jadb.jar' ||
          it.name == 'libguestfs.jar' ||
          it.name == 'vim25.jar') &&
-        !it.path.contains('/mucommander/') &&
-        (!it.name.startsWith('annotations-') || it.path.contains('/org.jetbrains/annotations/')) &&
+        !path.contains('/mucommander/') &&
+        (!it.name.startsWith('annotations-') || path.contains('/org.jetbrains/annotations/')) &&
         !it.name.contains('vappearances') &&
         !it.name.startsWith('jnr-') &&
         !it.name.contains('javax.activation') &&
