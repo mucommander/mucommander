@@ -159,6 +159,12 @@ public class LocalFile extends ProtocolFile {
     private final static PermissionBits CHANGEABLE_PERMISSIONS =
             IS_WINDOWS ? CHANGEABLE_PERMISSIONS_WINDOWS : CHANGEABLE_PERMISSIONS_NON_WINDOWS;
 
+    /** Bit mask of the file type in a UNIX file mode (S_IFMT) */
+    private final static int UNIX_FILE_TYPE_MASK = 0170000;
+
+    /** File type of named pipes in a UNIX file mode (S_IFIFO) */
+    private final static int UNIX_NAMED_PIPE = 0010000;
+
     private String owner, group;
 
     /**
@@ -347,6 +353,24 @@ public class LocalFile extends ProtocolFile {
     ////////////////////
     // Helper methods //
     ////////////////////
+
+    /**
+     * Returns <code>true</code> if this file is a named pipe (FIFO). Opening one for reading blocks until another
+     * process opens it for writing.
+     */
+    private boolean isNamedPipe() {
+        if (IS_WINDOWS) {
+            return false;
+        }
+
+        try {
+            int mode = (Integer) Files.getAttribute(file.toPath(), "unix:mode");
+            return (mode & UNIX_FILE_TYPE_MASK) == UNIX_NAMED_PIPE;
+        } catch (IOException e) {
+            LOGGER.trace(e.getMessage());
+            return false;
+        }
+    }
 
     /**
      * Resolves the root folders returned by {@link FileSystem#getRootDirectories()} and adds them to the given <code>Vector</code>.
@@ -680,6 +704,9 @@ public class LocalFile extends ProtocolFile {
      */
     @Override
     public InputStream getInputStream() throws IOException {
+        if (isNamedPipe()) {
+            throw new IOException(absPath + " is a named pipe");
+        }
         return new LocalInputStream(new FileInputStream(file).getChannel());
     }
 
@@ -710,6 +737,9 @@ public class LocalFile extends ProtocolFile {
      */
     @Override
     public RandomAccessInputStream getRandomAccessInputStream() throws IOException {
+        if (isNamedPipe()) {
+            throw new IOException(absPath + " is a named pipe");
+        }
         return new LocalRandomAccessInputStream(new RandomAccessFile(file, "r").getChannel());
     }
 
