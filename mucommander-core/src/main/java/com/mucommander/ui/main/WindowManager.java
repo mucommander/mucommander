@@ -73,6 +73,9 @@ public class WindowManager implements WindowListener, ConfigurationListener {
      */
     private volatile boolean additionalLafsLoaded;
 
+    /** Look and Feel being previewed by initial setup, before it is saved. */
+    private String previewLookAndFeel;
+
     private static final WindowManager instance = new WindowManager();
 
     // - Initialization ---------------------------------------------------------
@@ -302,7 +305,10 @@ public class WindowManager implements WindowListener, ConfigurationListener {
      * Reapplies the configured Look and Feel's light/dark counterpart without changing the saved preference.
      */
     public static void applySystemAppearance() {
-        String configuredLookAndFeel = MuConfigurations.getPreferences().getVariable(MuPreference.LOOK_AND_FEEL);
+        String configuredLookAndFeel = instance.previewLookAndFeel;
+        if (configuredLookAndFeel == null) {
+            configuredLookAndFeel = MuConfigurations.getPreferences().getVariable(MuPreference.LOOK_AND_FEEL);
+        }
         if (configuredLookAndFeel == null) {
             configuredLookAndFeel = UIManager.getLookAndFeel().getClass().getName();
         }
@@ -310,6 +316,21 @@ public class WindowManager implements WindowListener, ConfigurationListener {
         if (!appearanceLookAndFeel.equals(UIManager.getLookAndFeel().getClass().getName())) {
             instance.setLookAndFeel(configuredLookAndFeel);
         }
+    }
+
+    /**
+     * Previews a Look and Feel without changing the saved preference. Must be called on the event dispatch thread.
+     */
+    public void previewLookAndFeel(String className) {
+        previewLookAndFeel = className;
+        setLookAndFeel(className);
+    }
+
+    /**
+     * Ends the initial setup preview after the selection has been saved.
+     */
+    public void endLookAndFeelPreview() {
+        previewLookAndFeel = null;
     }
 
     /**
@@ -475,8 +496,9 @@ public class WindowManager implements WindowListener, ConfigurationListener {
     	if (var.equals(MuPreferences.LOOK_AND_FEEL)) {
     		String lnfName = event.getValue();
 
-    		if(!UIManager.getLookAndFeel().getClass().getName().equals(lnfName))
-    			setLookAndFeel(lnfName);
+            if (!UIManager.getLookAndFeel().getClass().getName().equals(lnfName)) {
+                setLookAndFeel(lnfName);
+            }
     	}
     }
 

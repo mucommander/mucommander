@@ -73,6 +73,7 @@ public final class AquaDarkMode {
     private static volatile SystemThemeDetector systemThemeDetector;
 
     private static volatile boolean runtimeDark;
+    private static volatile boolean committedDark;
     private static volatile boolean followsSystem;
     private static volatile boolean mapLookAndFeel;
 
@@ -158,12 +159,14 @@ public final class AquaDarkMode {
     public static void initializeStartupAppearance(AppearanceMode mode, boolean appearanceSelected) {
         followsSystem = mode == AppearanceMode.SYSTEM;
         runtimeDark = mode == AppearanceMode.DARK || (followsSystem && osIsDark());
+        committedDark = runtimeDark;
         mapLookAndFeel = appearanceSelected;
     }
 
     static void initializeStartupAppearance(String appearance, BooleanSupplier osIsDark) {
         followsSystem = isSystemAppearance(appearance);
         runtimeDark = isDark(appearance, osIsDark);
+        committedDark = runtimeDark;
         mapLookAndFeel = true;
     }
 
@@ -206,6 +209,7 @@ public final class AquaDarkMode {
                 applied = false;
             }
             if (applied) {
+                committedDark = runtimeDark;
                 mapLookAndFeel = true;
                 refreshOnEventThread();
             } else {
@@ -299,6 +303,7 @@ public final class AquaDarkMode {
         if (followsSystem && runtimeDark != dark) {
             runtimeDark = dark;
             applyNativeAppearanceForSystem();
+            committedDark = runtimeDark;
             refreshOnEventThread();
         }
     }
@@ -341,11 +346,18 @@ public final class AquaDarkMode {
      * @return <code>true</code> if the workarounds should be applied
      */
     public static boolean isActive() {
-        return isAquaLookAndFeel() && isDarkAppearance();
+        return isAquaLookAndFeel() && committedDark;
     }
 
     public static boolean isDarkAppearance() {
         return runtimeDark;
+    }
+
+    /**
+     * Returns the last successfully applied appearance, excluding changes still being applied.
+     */
+    public static boolean isCommittedDarkAppearance() {
+        return committedDark;
     }
 
     /**
@@ -356,26 +368,7 @@ public final class AquaDarkMode {
         if (lookAndFeelClass == null || !mapLookAndFeel) {
             return lookAndFeelClass;
         }
-        if (runtimeDark) {
-            switch (lookAndFeelClass) {
-            case "com.formdev.flatlaf.FlatLightLaf":
-                return "com.formdev.flatlaf.FlatDarkLaf";
-            case "com.formdev.flatlaf.FlatIntelliJLaf":
-                return "com.formdev.flatlaf.FlatDarculaLaf";
-            case "com.formdev.flatlaf.themes.FlatMacLightLaf":
-                return "com.formdev.flatlaf.themes.FlatMacDarkLaf";
-            }
-        } else {
-            switch (lookAndFeelClass) {
-            case "com.formdev.flatlaf.FlatDarkLaf":
-                return "com.formdev.flatlaf.FlatLightLaf";
-            case "com.formdev.flatlaf.FlatDarculaLaf":
-                return "com.formdev.flatlaf.FlatIntelliJLaf";
-            case "com.formdev.flatlaf.themes.FlatMacDarkLaf":
-                return "com.formdev.flatlaf.themes.FlatMacLightLaf";
-            }
-        }
-        return lookAndFeelClass;
+        return LookAndFeelFamilies.forAppearance(lookAndFeelClass, committedDark);
     }
 
     /**

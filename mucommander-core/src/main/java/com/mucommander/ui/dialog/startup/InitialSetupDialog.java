@@ -23,6 +23,8 @@ import java.awt.Frame;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.util.Iterator;
+import java.util.List;
+import java.util.Objects;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -35,7 +37,13 @@ import com.mucommander.commons.util.ui.dialog.FocusDialog;
 import com.mucommander.commons.util.ui.layout.YBoxPanel;
 import com.mucommander.conf.MuConfigurations;
 import com.mucommander.conf.MuPreference;
+import com.mucommander.conf.AppearanceMode;
 import com.mucommander.translator.Translator;
+import com.mucommander.ui.dialog.InformationDialog;
+import com.mucommander.ui.laf.AppearanceModeControl;
+import com.mucommander.ui.laf.AquaDarkMode;
+import com.mucommander.ui.laf.LookAndFeelFamilies;
+import com.mucommander.ui.laf.LookAndFeelFamilies.Entry;
 import com.mucommander.ui.main.WindowManager;
 import com.mucommander.ui.theme.Theme;
 import com.mucommander.ui.theme.ThemeManager;
@@ -48,11 +56,15 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
     // - Instance fields -----------------------------------------------------------------
     // -----------------------------------------------------------------------------------
     /** All available look and feels. */
-    private UIManager.LookAndFeelInfo lfInfo[];
+    private List<Entry> lookAndFeels;
     /** Used to select a startup theme. */
     private JComboBox<Theme> themeComboBox;
     /** Used to select a look and feel. */
-    private JComboBox<String> lfComboBox;
+    private JComboBox<Entry> lfComboBox;
+    private JComboBox<AppearanceMode> appearanceComboBox;
+    private String initialLookAndFeel;
+    private boolean appearanceSelected;
+    private boolean appearancePreviewed;
     /** Used to validate the user's choice. */
     private JButton   okButton;
 
@@ -116,30 +128,31 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
         lfComboBox = new JComboBox<>();
         // Makes sure all additional look&feels (e.g. FlatMac Light/Dark) are registered before listing them.
         WindowManager.getInstance().loadAdditionalLookAndFeels();
-        lfInfo = UIManager.getInstalledLookAndFeels();
+        boolean systemSupported = AquaDarkMode.isSystemAppearanceSupported();
+        lookAndFeels = LookAndFeelFamilies.entries(UIManager.getInstalledLookAndFeels(), systemSupported);
         String currentLf = UIManager.getLookAndFeel().getClass().getName(); // Name of the current look&feel.
-        int selectedIndex = -1; // Index of the current look and feel in the list.
-        // Goes through all available look&feels and selects the current one.
-        for (int i = 0; i < lfInfo.length; i++) {
-            String className = lfInfo[i].getClassName(); // Buffer for look&feel names.
-
-            // Tries to select current L&F
-            if (currentLf.equals(className))
-                selectedIndex = i;
-            // Under Mac OS X, Mac L&F is either reported as 'MacOS' or 'MacOS Adaptative'
-            // so we need this test
-            else if (selectedIndex == -1 && (currentLf.startsWith(className) || className.startsWith(currentLf)))
-                selectedIndex = i;
-
-            lfComboBox.addItem(lfInfo[i].getName());
+        String savedLf = MuConfigurations.getPreferences().getVariable(MuPreference.LOOK_AND_FEEL);
+        for (Entry entry : lookAndFeels) {
+            lfComboBox.addItem(entry);
         }
-
-        // If no match, selects first one
-        if (selectedIndex == -1)
-            selectedIndex = 0;
-        lfComboBox.setSelectedIndex(selectedIndex);
+        lfComboBox.setSelectedIndex(LookAndFeelFamilies.findIndex(lookAndFeels, savedLf, currentLf));
+        Entry initial = (Entry) lfComboBox.getSelectedItem();
+        initialLookAndFeel = initial == null ? null : initial.getClassName();
         lfComboBox.addActionListener(this);
         lfPanel.add(lfComboBox);
+
+        String storedMode = MuConfigurations.getPreferences().getVariable(MuPreference.APPEARANCE_MODE);
+        AppearanceMode initialMode = storedMode == null ? LookAndFeelFamilies.impliedAppearance(savedLf) : null;
+        if (initialMode == null) {
+            initialMode = AppearanceMode.fromString(storedMode);
+        }
+        appearanceComboBox = new JComboBox<>();
+        AppearanceModeControl.configure(appearanceComboBox, initialMode, systemSupported);
+        appearanceComboBox.addActionListener(this);
+        JPanel appearancePanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        appearancePanel.add(new JLabel(Translator.get("prefs_dialog.appearance_mode") + ':'));
+        appearancePanel.add(appearanceComboBox);
+        lfPanel.add(appearancePanel);
 
         return lfPanel;
     }
@@ -190,12 +203,66 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
     public void actionPerformed(ActionEvent e) {
         if(e.getSource() == themeComboBox)
             ThemeManager.setCurrentTheme((Theme)themeComboBox.getSelectedItem());
-        else if(e.getSource() == lfComboBox)
-            MuConfigurations.getPreferences().setVariable(MuPreference.LOOK_AND_FEEL, lfInfo[lfComboBox.getSelectedIndex()].getClassName());
+        else if(e.getSource() == lfComboBox) {
+            Entry selection = (Entry) lfComboBox.getSelectedItem();
+            if (selection != null) {
+                WindowManager.getInstance().previewLookAndFeel(selection.getClassNameForOverride());
+                if (appearanceComboBox.isEnabled()
+                        && MuConfigurations.getPreferences().getVariable(MuPreference.APPEARANCE_MODE) == null) {
+                    previewAppearance();
+                }
+            }
+        }
+        else if(e.getSource() == appearanceComboBox) {
+            appearanceSelected = true;
+            Entry selection = (Entry) lfComboBox.getSelectedItem();
+            if (selection != null) {
+                WindowManager.getInstance().previewLookAndFeel(selection.getClassNameForOverride());
+                previewAppearance();
+            }
+        }
         else if(e.getSource() == okButton) {
-            ThemeManager.setCurrentTheme((Theme)themeComboBox.getSelectedItem());
-            MuConfigurations.getPreferences().setVariable(MuPreference.LOOK_AND_FEEL, lfInfo[lfComboBox.getSelectedIndex()].getClassName());
-            dispose();
+            Entry selection = (Entry) lfComboBox.getSelectedItem();
+            if (selection == null) {
+                return;
+            }
+            String savedLf = MuConfigurations.getPreferences().getVariable(MuPreference.LOOK_AND_FEEL);
+            boolean changed = !Objects.equals(initialLookAndFeel, selection.getClassName());
+            boolean saveAppearance = appearanceComboBox.isEnabled() && (appearanceSelected
+                    || (MuConfigurations.getPreferences().getVariable(MuPreference.APPEARANCE_MODE) == null
+                        && (changed || appearancePreviewed || savedLf == null)));
+            if (saveAppearance && !appearanceSelected && !changed) {
+                previewAppearance();
+            }
+            okButton.setEnabled(false);
+            lfComboBox.setEnabled(false);
+            appearanceComboBox.setEnabled(false);
+            themeComboBox.setEnabled(false);
+            AquaDarkMode.runAfterPendingAppearanceChanges(() -> javax.swing.SwingUtilities.invokeLater(() -> {
+                ThemeManager.setCurrentTheme((Theme) themeComboBox.getSelectedItem());
+                if (changed || savedLf == null) {
+                    MuConfigurations.getPreferences().setVariable(MuPreference.LOOK_AND_FEEL,
+                            selection.getClassNameForOverride());
+                }
+                if (saveAppearance) {
+                    MuConfigurations.getPreferences().setVariable(MuPreference.APPEARANCE_MODE,
+                            ((AppearanceMode) appearanceComboBox.getSelectedItem()).toString());
+                }
+                WindowManager.getInstance().endLookAndFeelPreview();
+                dispose();
+            }));
+        }
+    }
+
+    private void previewAppearance() {
+        appearancePreviewed = true;
+        AppearanceMode mode = (AppearanceMode) appearanceComboBox.getSelectedItem();
+        if (!AquaDarkMode.applyAtRuntime(mode, applied -> {
+            if (!applied) {
+                InformationDialog.showWarningDialog(this, Translator.get("prefs_dialog.appearance_mode.restart"));
+            }
+        })) {
+            InformationDialog.showWarningDialog(this, Translator.get("prefs_dialog.appearance_mode.restart"));
         }
     }
 }

@@ -307,6 +307,37 @@ public class AquaDarkModeTest {
     }
 
     @Test
+    public void lookAndFeelUsesCommittedAppearanceWhileNativeChangeIsPending() throws Exception {
+        String light = "com.formdev.flatlaf.FlatLightLaf";
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch completed = new CountDownLatch(1);
+        AquaDarkMode.initializeStartupAppearance(AppearanceMode.LIGHT);
+        AquaDarkMode.setExplicitOverride(false);
+        AquaDarkMode.setNativeAppearanceApplier(mode -> {
+            entered.countDown();
+            try {
+                release.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return false;
+        });
+        try {
+            assertTrue(AquaDarkMode.applyAtRuntime(AppearanceMode.DARK, applied -> completed.countDown()));
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            assertEquals(AquaDarkMode.getLookAndFeelForCurrentAppearance(light), light);
+            release.countDown();
+            assertTrue(completed.await(5, TimeUnit.SECONDS));
+            assertEquals(AquaDarkMode.getLookAndFeelForCurrentAppearance(light), light);
+        } finally {
+            release.countDown();
+            AquaDarkMode.setNativeAppearanceApplier(null);
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    @Test
     public void failedNativeChangeIsReportedOnEventThread() throws InterruptedException {
         CountDownLatch completed = new CountDownLatch(1);
         AtomicBoolean failureOnEdt = new AtomicBoolean();

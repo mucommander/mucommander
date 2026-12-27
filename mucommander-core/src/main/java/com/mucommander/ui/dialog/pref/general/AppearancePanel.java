@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Objects;
 import java.util.Vector;
 import java.util.function.Supplier;
@@ -74,6 +75,9 @@ import com.mucommander.ui.icon.FileIcons;
 import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.icon.SpinningDial;
 import com.mucommander.ui.laf.AquaDarkMode;
+import com.mucommander.ui.laf.AppearanceModeControl;
+import com.mucommander.ui.laf.LookAndFeelFamilies;
+import com.mucommander.ui.laf.LookAndFeelFamilies.Entry;
 import com.mucommander.ui.main.WindowManager;
 import com.mucommander.ui.theme.Theme;
 import com.mucommander.ui.theme.Theme.ThemeType;
@@ -114,7 +118,6 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
     private LookAndFeelComboBox lookAndFeelComboBox;
     /**
      * Combo box containing the appearances (light, dark, same as the system) of the windows.
-     * It exists when the current platform supports system theme detection.
      */
     private AppearanceModeComboBox appearanceModeComboBox;
     /**
@@ -296,18 +299,7 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
         lookAndFeelComboBox.populate(savedName, currentName);
     }
 
-    static int findLookAndFeelIndex(UIManager.LookAndFeelInfo[] options, String savedName, String currentName) {
-        int currentIndex = -1;
-        for (int i = 0; i < options.length; i++) {
-            if (options[i].getClassName().equals(savedName))
-                return i;
-            if (options[i].getClassName().equals(currentName))
-                currentIndex = i;
-        }
-        return currentIndex == -1 ? 0 : currentIndex;
-    }
-
-    static final class LookAndFeelComboBox extends PrefComboBox<String> {
+    static final class LookAndFeelComboBox extends PrefComboBox<Entry> {
         private final Supplier<UIManager.LookAndFeelInfo[]> options;
         private String initialSelection;
         private boolean updating;
@@ -320,11 +312,12 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
             updating = true;
             try {
                 removeAllItems();
-                UIManager.LookAndFeelInfo[] available = options.get();
-                for (UIManager.LookAndFeelInfo info : available) {
-                    addItem(info.getName());
+                List<Entry> available = LookAndFeelFamilies.entries(options.get(),
+                        AquaDarkMode.isSystemAppearanceSupported());
+                for (Entry entry : available) {
+                    addItem(entry);
                 }
-                setSelectedIndex(findLookAndFeelIndex(available, savedName, currentName));
+                setSelectedIndex(LookAndFeelFamilies.findIndex(available, savedName, currentName));
                 initialSelection = selectedClass();
             } finally {
                 updating = false;
@@ -332,8 +325,8 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
         }
 
         private String selectedClass() {
-            int index = getSelectedIndex();
-            return index < 0 ? null : options.get()[index].getClassName();
+            Entry selection = getSelectedItem();
+            return selection == null ? null : selection.getClassName();
         }
 
         @Override
@@ -345,9 +338,9 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
             if (!hasChanged()) {
                 return false;
             }
-            String selected = selectedClass();
+            String selected = getSelectedItem().getClassNameForOverride();
             boolean changed = preferences.setVariable(MuPreference.LOOK_AND_FEEL, selected);
-            initialSelection = selected;
+            initialSelection = selectedClass();
             return changed;
         }
     }
@@ -356,12 +349,14 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
         private final Supplier<String> storedValue;
         private boolean selected;
 
-        AppearanceModeComboBox(Supplier<String> storedValue, Runnable onSelection) {
+        AppearanceModeComboBox(Supplier<String> storedValue, String savedLookAndFeel, Runnable onSelection) {
             this.storedValue = storedValue;
-            for (AppearanceMode mode : AppearanceMode.values()) {
-                addItem(mode);
+            String stored = storedValue.get();
+            AppearanceMode initial = stored == null ? LookAndFeelFamilies.impliedAppearance(savedLookAndFeel) : null;
+            if (initial == null) {
+                initial = AppearanceMode.fromString(stored);
             }
-            setSelectedItem(AppearanceMode.fromString(storedValue.get()));
+            AppearanceModeControl.configure(this, initial, AquaDarkMode.isSystemAppearanceSupported());
             addActionListener(event -> {
                 selected = true;
                 onSelection.run();
@@ -371,7 +366,7 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
         @Override
         public boolean hasChanged() {
             String stored = storedValue.get();
-            return getSelectedItem() != AppearanceMode.fromString(stored) || (stored == null && selected);
+            return selected && (stored == null || getSelectedItem() != AppearanceMode.fromString(stored));
         }
 
         void markCommitted() {
@@ -405,7 +400,8 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
                     return label;
 
                 // All look and feels that are not modifiable must be flagged with a lock icon.
-                if (isLookAndFeelModifiable(lookAndFeels[index]))
+                Entry entry = (Entry) value;
+                if (!entry.isFamily() && isLookAndFeelModifiable(entry.getInfo()))
                     label.setIcon(transparentIcon);
                 else
                     label.setIcon(lockIcon);
@@ -433,9 +429,7 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
         flowPanel.add(new JLabel(dial = new SpinningDial()));
         lnfPanel.add(flowPanel);
 
-        if (AquaDarkMode.isSystemAppearanceSupported()) {
-            lnfPanel.add(createAppearanceModePanel());
-        }
+        lnfPanel.add(createAppearanceModePanel());
 
         return lnfPanel;
     }
@@ -448,48 +442,14 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
     private JPanel createAppearanceModePanel() {
         appearanceModeComboBox = new AppearanceModeComboBox(
                 () -> MuConfigurations.getPreferences().getVariable(MuPreference.APPEARANCE_MODE),
+                MuConfigurations.getPreferences().getVariable(MuPreference.LOOK_AND_FEEL),
                 () -> parent.componentChanged(appearanceModeComboBox));
-        if (com.mucommander.commons.runtime.OsFamily.WINDOWS.isCurrent()) {
-            appearanceModeComboBox.setToolTipText(Translator.get("prefs_dialog.appearance_mode.windows_titlebar"));
-        }
-        if (AquaDarkMode.hasExplicitOverride()) {
-            appearanceModeComboBox.setEnabled(false);
-            appearanceModeComboBox.setToolTipText(Translator.get("prefs_dialog.appearance_mode.override"));
-        }
-        appearanceModeComboBox.setRenderer(new BasicComboBoxRenderer() {
-            @Override
-            public Component getListCellRendererComponent(JList list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
-                JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-                if (value instanceof AppearanceMode) {
-                    label.setText(getAppearanceModeLabel((AppearanceMode) value));
-                }
-                return label;
-            }
-        });
 
         JPanel flowPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         flowPanel.add(new JLabel(Translator.get("prefs_dialog.appearance_mode") + ":"));
         flowPanel.add(appearanceModeComboBox);
 
         return flowPanel;
-    }
-
-    /**
-     * Returns the translated name of the given appearance.
-     *
-     * @param mode the appearance.
-     * @return the name of the appearance to be displayed to the user.
-     */
-    private static String getAppearanceModeLabel(AppearanceMode mode) {
-        switch (mode) {
-            case DARK:
-                return Translator.get("prefs_dialog.appearance_mode.dark");
-            case SYSTEM:
-                return Translator.get("prefs_dialog.appearance_mode.system");
-            case LIGHT:
-            default:
-                return Translator.get("prefs_dialog.appearance_mode.light");
-        }
     }
 
     /**
@@ -702,13 +662,17 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
     @Override
     protected void commit() {
         // Look and Feel
+        boolean lookAndFeelChanged = lookAndFeelComboBox.hasChanged();
         if (lookAndFeelComboBox.commit(MuConfigurations.getPreferences())) {
             resetLookAndFeelButtons();
             SwingUtilities.updateComponentTreeUI(parent);
         }
 
         // Appearance (applied right away when possible, otherwise when muCommander starts)
-        if (appearanceModeComboBox != null && appearanceModeComboBox.hasChanged()) {
+        if (appearanceModeComboBox != null && appearanceModeComboBox.isEnabled()
+                && (appearanceModeComboBox.hasChanged()
+                    || (lookAndFeelChanged && MuConfigurations.getPreferences()
+                            .getVariable(MuPreference.APPEARANCE_MODE) == null))) {
             AppearanceMode mode = (AppearanceMode) appearanceModeComboBox.getSelectedItem();
             if (MuConfigurations.getPreferences().setVariable(MuPreference.APPEARANCE_MODE, mode.toString())) {
                 boolean queued = AquaDarkMode.applyAtRuntime(mode, applied -> {
@@ -832,9 +796,9 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
     private void resetLookAndFeelButtons() {
         // If the dial is animated, we're currently loading look&feels and should ignore this call.
         if (dial == null || !dial.isAnimated()) {
-            int selectedIndex = lookAndFeelComboBox.getSelectedIndex();
-            if (selectedIndex != -1)
-                deleteLookAndFeelButton.setEnabled(isLookAndFeelModifiable(lookAndFeels[selectedIndex]));
+            Entry selection = lookAndFeelComboBox.getSelectedItem();
+            if (selection != null)
+                deleteLookAndFeelButton.setEnabled(!selection.isFamily() && isLookAndFeelModifiable(selection.getInfo()));
         }
     }
 
@@ -886,7 +850,7 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
     private void deleteSelectedLookAndFeel() {
         UIManager.LookAndFeelInfo selection; // Currently selected look and feel.
 
-        selection = lookAndFeels[lookAndFeelComboBox.getSelectedIndex()];
+        selection = lookAndFeelComboBox.getSelectedItem().getInfo();
 
         // Asks the user whether he's sure he wants to delete the selected look and feel.
         if (new QuestionDialog(parent, null, Translator.get("prefs_dialog.delete_look_and_feel", selection.getName()), parent,
@@ -895,7 +859,7 @@ class AppearancePanel extends PreferencesPanel implements ActionListener, Runnab
             return;
 
         // Removes the selected look and feel from the combo box.
-        lookAndFeelComboBox.removeItem(selection.getName());
+        lookAndFeelComboBox.removeItem(lookAndFeelComboBox.getSelectedItem());
 
         // Removes the selected look and feel from the list of installed look and feels.
         uninstallLookAndFeel(selection);
