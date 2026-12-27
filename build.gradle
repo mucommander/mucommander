@@ -69,7 +69,29 @@ repositories {
     mavenCentral()
     maven {
         url 'https://jitpack.io'
-        content { includeGroup 'com.github.Dansoftowner' }
+        // JitPack is trusted for this module only, and its artifact is pinned by checksum below.
+        content { includeModule 'com.github.Dansoftowner', 'jSystemThemeDetector' }
+    }
+}
+
+// SHA-256 checksums of artifacts resolved from JitPack, which builds them on demand rather than serving
+// immutable published releases. The build fails if a resolved artifact from that group is missing or differs.
+def jitpackArtifactSha256 = [
+    'com.github.Dansoftowner:jSystemThemeDetector:3.9.1': '789f99f7e4fa7cecd9fcdf51adc9718e876d9abe4c43e7480199f97438329f13',
+]
+configurations.matching { it.canBeResolved }.configureEach { configuration ->
+    configuration.incoming.afterResolve { resolvable ->
+        resolvable.artifacts.artifacts.each { artifact ->
+            def id = artifact.id.componentIdentifier
+            if (id instanceof ModuleComponentIdentifier && id.group == 'com.github.Dansoftowner') {
+                def key = "${id.group}:${id.module}:${id.version}".toString()
+                def expected = jitpackArtifactSha256[key]
+                def actual = java.security.MessageDigest.getInstance('SHA-256').digest(artifact.file.bytes).encodeHex().toString()
+                if (expected == null || expected != actual) {
+                    throw new GradleException("Unverified JitPack artifact ${artifact.file.name} (${key}): SHA-256 ${actual}")
+                }
+            }
+        }
     }
 }
 

@@ -83,7 +83,9 @@ final class WindowsDarkTitleBar {
             if (event instanceof WindowEvent && ((WindowEvent) event).getID() == WindowEvent.WINDOW_OPENED) {
                 Window window = ((WindowEvent) event).getWindow();
                 if (window != null) {
-                    apply(window, AquaDarkMode.isDarkAppearance());
+                    // Wait for in-flight appearance changes so a failed change cannot leak its provisional state.
+                    AquaDarkMode.runAfterPendingAppearanceChanges(
+                            () -> apply(window, AquaDarkMode.isDarkAppearance()));
                 }
             }
         };

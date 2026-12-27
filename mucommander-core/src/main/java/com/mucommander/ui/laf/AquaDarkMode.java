@@ -223,6 +223,22 @@ public final class AquaDarkMode {
     }
 
     /**
+     * Runs a task after every appearance change queued so far has been committed or rolled back. Tasks run on the
+     * same thread as appearance changes, so {@link #isDarkAppearance()} never reports a provisional value to them.
+     *
+     * @param task the task to run
+     */
+    public static void runAfterPendingAppearanceChanges(Runnable task) {
+        APPEARANCE_EXECUTOR.execute(() -> {
+            try {
+                task.run();
+            } catch (RuntimeException | LinkageError e) {
+                LOGGER.warn("Could not apply the committed appearance", e);
+            }
+        });
+    }
+
+    /**
      * Registers the system appearance listener and synchronizes the startup state.
      *
      * @param isDark reads the current system appearance
