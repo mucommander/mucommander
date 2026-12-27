@@ -21,6 +21,7 @@ import com.mucommander.commons.file.AbstractFile;
 import com.mucommander.commons.file.AbstractFileTest;
 import com.mucommander.commons.file.FileFactory;
 import com.mucommander.commons.file.FileOperation;
+import com.mucommander.commons.runtime.OsFamily;
 import org.testng.annotations.Test;
 
 import java.io.IOException;
@@ -155,6 +156,40 @@ public class LocalFileTest extends AbstractFileTest {
 
         matcher = LocalFile.DRIVE_ROOT_PATTERN.matcher("/blah/C:\\");
         assert !matcher.matches();
+    }
+
+    /**
+     * Asserts that opening a named pipe for reading fails rather than waiting for a process that writes to it.
+     *
+     * @throws IOException should not happen
+     * @throws InterruptedException should not happen
+     */
+    @Test(timeOut = 10000)
+    public void testNamedPipe() throws IOException, InterruptedException {
+        if (OsFamily.WINDOWS.isCurrent())
+            return;
+
+        assert new ProcessBuilder("mkfifo", tempFile.getAbsolutePath()).start().waitFor() == 0;
+
+        boolean ioExceptionThrown = false;
+        try {
+            tempFile.getInputStream();
+        }
+        catch(IOException e) {
+            ioExceptionThrown = true;
+        }
+
+        assert ioExceptionThrown;
+
+        ioExceptionThrown = false;
+        try {
+            tempFile.getRandomAccessInputStream();
+        }
+        catch(IOException e) {
+            ioExceptionThrown = true;
+        }
+
+        assert ioExceptionThrown;
     }
 
     // @Test
