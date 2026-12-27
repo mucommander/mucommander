@@ -36,6 +36,7 @@ import com.mucommander.commons.util.ui.layout.YBoxPanel;
 import com.mucommander.conf.MuConfigurations;
 import com.mucommander.conf.MuPreference;
 import com.mucommander.translator.Translator;
+import com.mucommander.ui.main.WindowManager;
 import com.mucommander.ui.theme.Theme;
 import com.mucommander.ui.theme.ThemeManager;
 
@@ -113,6 +114,8 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
 
         // Initializes the L&F combo box.
         lfComboBox = new JComboBox<>();
+        // Makes sure all additional look&feels (e.g. FlatMac Light/Dark) are registered before listing them.
+        WindowManager.getInstance().loadAdditionalLookAndFeels();
         lfInfo = UIManager.getInstalledLookAndFeels();
         String currentLf = UIManager.getLookAndFeel().getClass().getName(); // Name of the current look&feel.
         int selectedIndex = -1; // Index of the current look and feel in the list.

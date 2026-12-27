@@ -70,7 +70,7 @@ public class WindowManager implements WindowListener, ConfigurationListener {
     /**
      * Whether additional LaFs are loaded.
      */
-    private boolean additionalLafsLoaded;
+    private volatile boolean additionalLafsLoaded;
 
     private static final WindowManager instance = new WindowManager();
 
@@ -129,7 +129,13 @@ public class WindowManager implements WindowListener, ConfigurationListener {
         }
     }
 
-    private void loadAdditionalLookAndFeels() {
+    /**
+     * Installs the additional look and feels (idempotent), so they are available to e.g. the initial setup dialog.
+     */
+    public synchronized void loadAdditionalLookAndFeels() {
+        if (additionalLafsLoaded)
+            return;
+
         com.formdev.flatlaf.FlatDarculaLaf.installLafInfo();
         com.formdev.flatlaf.FlatDarkLaf.installLafInfo();
         com.formdev.flatlaf.FlatLightLaf.installLafInfo();
