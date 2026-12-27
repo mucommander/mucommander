@@ -97,6 +97,7 @@ dependencies {
     testImplementation project(':mucommander-commons-conf')
     testImplementation project(':mucommander-commons-collections')
     testImplementation project(':mucommander-commons-io')
+    testImplementation project(':mucommander-archiver')
 }
 
 // Compile module-info separately
