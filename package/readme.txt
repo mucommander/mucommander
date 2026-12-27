@@ -40,6 +40,7 @@ New features:
 - Added 'Show folders size' to the View menu to calculate and display sizes for all folders in the active panel without selecting them first.
 - Added two look and feels for macOS: FlatLaf macOS Light, and FlatLaf macOS Dark.
 - Choose Light, Dark or system appearance on supported macOS, Windows and GNOME desktops.
+- Use your mouse’s forward and back buttons to navigate through folder history.
 
 Improvements:
 - Terminal: Font and color updates now apply instantly.

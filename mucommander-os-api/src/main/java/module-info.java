@@ -23,7 +23,6 @@ module org.mucommander.os.api {
     requires org.mucommander.process;
     requires org.mucommander.translator;
     requires java.desktop;
-    requires org.mucommander.commons.runtime;
 
     // OS integration API
     exports com.mucommander.os.api;
