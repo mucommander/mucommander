@@ -54,6 +54,7 @@ Bug fixes:
 - Dynamically update the path displayed in the breadcrumbs component in case the current path changes while its displayed.
 - S3 bookmarks can now be opened even when their AWS credentials have not been previously stored.
 - Fixed custom commands (and the "Open with" menu) not loading on Windows after restart.
+- Copying a named pipe now fails with an error identifying its path, rather than waiting indefinitely.
 
 Known issues:
 - Some translations may not be up-to-date.
