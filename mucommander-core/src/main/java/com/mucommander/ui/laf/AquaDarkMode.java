@@ -357,18 +357,22 @@ public final class AquaDarkMode {
             return lookAndFeelClass;
         }
         if (runtimeDark) {
-            if (lookAndFeelClass.equals("com.formdev.flatlaf.FlatLightLaf")) {
+            switch (lookAndFeelClass) {
+            case "com.formdev.flatlaf.FlatLightLaf":
                 return "com.formdev.flatlaf.FlatDarkLaf";
-            }
-            if (lookAndFeelClass.equals("com.formdev.flatlaf.FlatIntelliJLaf")) {
+            case "com.formdev.flatlaf.FlatIntelliJLaf":
                 return "com.formdev.flatlaf.FlatDarculaLaf";
+            case "com.formdev.flatlaf.themes.FlatMacLightLaf":
+                return "com.formdev.flatlaf.themes.FlatMacDarkLaf";
             }
         } else {
-            if (lookAndFeelClass.equals("com.formdev.flatlaf.FlatDarkLaf")) {
+            switch (lookAndFeelClass) {
+            case "com.formdev.flatlaf.FlatDarkLaf":
                 return "com.formdev.flatlaf.FlatLightLaf";
-            }
-            if (lookAndFeelClass.equals("com.formdev.flatlaf.FlatDarculaLaf")) {
+            case "com.formdev.flatlaf.FlatDarculaLaf":
                 return "com.formdev.flatlaf.FlatIntelliJLaf";
+            case "com.formdev.flatlaf.themes.FlatMacDarkLaf":
+                return "com.formdev.flatlaf.themes.FlatMacLightLaf";
             }
         }
         return lookAndFeelClass;
