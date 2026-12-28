@@ -60,6 +60,7 @@ Bug fixes:
 - Copying a named pipe now fails with an error identifying its path, rather than waiting indefinitely.
 - The first character of a file/folder name is no longer dropped in an archive when compressing items located
   directly under a filesystem root.
+- Information dialogs are now centered relative to their parent window on KDE/Wayland.
 
 Known issues:
 - Some translations may not be up-to-date.
