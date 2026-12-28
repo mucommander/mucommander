@@ -227,6 +227,30 @@ public final class AquaDarkMode {
     }
 
     /**
+     * Captures the current appearance, so that later runtime changes can be reverted.
+     *
+     * @return a task that drops the pending changes, restores the captured appearance and then runs the given callback
+     * on the Swing event dispatch thread
+     */
+    public static Consumer<Runnable> captureAppearance() {
+        AppearanceMode mode = followsSystem ? AppearanceMode.SYSTEM
+                : committedDark ? AppearanceMode.DARK : AppearanceMode.LIGHT;
+        boolean mapped = mapLookAndFeel;
+        return afterRestore -> {
+            changeSequence.incrementAndGet();
+            APPEARANCE_EXECUTOR.execute(() -> {
+                followsSystem = mode == AppearanceMode.SYSTEM;
+                runtimeDark = mode == AppearanceMode.DARK || (followsSystem && osIsDark());
+                applyNativeAppearance(mode);
+                committedDark = runtimeDark;
+                mapLookAndFeel = mapped;
+                refreshOnEventThread();
+                SwingUtilities.invokeLater(afterRestore);
+            });
+        };
+    }
+
+    /**
      * Runs a task after every appearance change queued so far has been committed or rolled back. Tasks run on the
      * same thread as appearance changes, so {@link #isDarkAppearance()} never reports a provisional value to them.
      *
@@ -302,17 +326,17 @@ public final class AquaDarkMode {
     private static void systemAppearanceChanged(boolean dark) {
         if (followsSystem && runtimeDark != dark) {
             runtimeDark = dark;
-            applyNativeAppearanceForSystem();
+            applyNativeAppearance(AppearanceMode.SYSTEM);
             committedDark = runtimeDark;
             refreshOnEventThread();
         }
     }
 
-    private static void applyNativeAppearanceForSystem() {
+    private static void applyNativeAppearance(AppearanceMode mode) {
         Predicate<AppearanceMode> applier = nativeApplier;
         if (applier != null) {
             try {
-                applier.test(AppearanceMode.SYSTEM);
+                applier.test(mode);
             } catch (RuntimeException | LinkageError e) {
                 LOGGER.warn("Could not update native window appearance", e);
             }

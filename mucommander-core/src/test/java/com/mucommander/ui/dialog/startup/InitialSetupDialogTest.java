@@ -130,6 +130,28 @@ public class InitialSetupDialogTest {
         }
     }
 
+    @Test
+    public void closingWithoutConfirmationRevertsPreview() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.setPreferences(METAL, "light");
+            fixture.open();
+            onEdt(() -> {
+                fixture.selectFamily(FLAT);
+                fixture.appearance().setSelectedItem(AppearanceMode.DARK);
+                fixture.dialog.dispose();
+            });
+            awaitAppearanceQueue();
+            onEdt(() -> {
+                fixture.assertPreferences(METAL, "light");
+                assertEquals(UIManager.getLookAndFeel().getClass().getName(), METAL);
+                assertFalse(AquaDarkMode.isCommittedDarkAppearance());
+                // the abandoned family must not come back on the next appearance refresh
+                WindowManager.applySystemAppearance();
+                assertEquals(UIManager.getLookAndFeel().getClass().getName(), METAL);
+            });
+        }
+    }
+
     private static void onEdt(Runnable task) throws Exception {
         SwingUtilities.invokeAndWait(task);
     }
@@ -287,6 +309,9 @@ public class InitialSetupDialogTest {
             awaitAppearanceQueue();
             onEdt(() -> {
                 if (dialog != null) dialog.dispose();
+            });
+            awaitAppearanceQueue();
+            onEdt(() -> {
                 manager.endLookAndFeelPreview();
                 for (int i = 0; i < keys.length; i++) put(keys[i], savedPreferences[i]);
                 UIManager.setInstalledLookAndFeels(installed);

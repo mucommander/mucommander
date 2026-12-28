@@ -25,12 +25,14 @@ import java.awt.event.ActionListener;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 import com.mucommander.commons.util.ui.dialog.FocusDialog;
@@ -67,6 +69,14 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
     private boolean appearancePreviewed;
     /** Used to validate the user's choice. */
     private JButton   okButton;
+
+    /** Appearance in use when the dialog was opened, restored if it is closed without confirmation. */
+    private String runtimeLookAndFeel;
+    private Consumer<Runnable> restoreAppearance;
+    private boolean lookAndFeelPreviewed;
+    private boolean closed;
+    private boolean restartWarningShown;
+    private Runnable deferredConfirmation;
 
 
 
@@ -131,6 +141,8 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
         boolean systemSupported = AquaDarkMode.isSystemAppearanceSupported();
         lookAndFeels = LookAndFeelFamilies.entries(UIManager.getInstalledLookAndFeels(), systemSupported);
         String currentLf = UIManager.getLookAndFeel().getClass().getName(); // Name of the current look&feel.
+        runtimeLookAndFeel = currentLf;
+        restoreAppearance = AquaDarkMode.captureAppearance();
         String savedLf = MuConfigurations.getPreferences().getVariable(MuPreference.LOOK_AND_FEEL);
         for (Entry entry : lookAndFeels) {
             lfComboBox.addItem(entry);
@@ -206,7 +218,7 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
         else if(e.getSource() == lfComboBox) {
             Entry selection = (Entry) lfComboBox.getSelectedItem();
             if (selection != null) {
-                WindowManager.getInstance().previewLookAndFeel(selection.getClassNameForOverride());
+                previewLookAndFeel(selection);
                 if (appearanceComboBox.isEnabled()
                         && MuConfigurations.getPreferences().getVariable(MuPreference.APPEARANCE_MODE) == null) {
                     previewAppearance();
@@ -217,7 +229,7 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
             appearanceSelected = true;
             Entry selection = (Entry) lfComboBox.getSelectedItem();
             if (selection != null) {
-                WindowManager.getInstance().previewLookAndFeel(selection.getClassNameForOverride());
+                previewLookAndFeel(selection);
                 previewAppearance();
             }
         }
@@ -238,7 +250,7 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
             lfComboBox.setEnabled(false);
             appearanceComboBox.setEnabled(false);
             themeComboBox.setEnabled(false);
-            AquaDarkMode.runAfterPendingAppearanceChanges(() -> javax.swing.SwingUtilities.invokeLater(() -> {
+            Runnable save = () -> {
                 ThemeManager.setCurrentTheme((Theme) themeComboBox.getSelectedItem());
                 if (changed || savedLf == null) {
                     MuConfigurations.getPreferences().setVariable(MuPreference.LOOK_AND_FEEL,
@@ -248,10 +260,56 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
                     MuConfigurations.getPreferences().setVariable(MuPreference.APPEARANCE_MODE,
                             ((AppearanceMode) appearanceComboBox.getSelectedItem()).toString());
                 }
-                WindowManager.getInstance().endLookAndFeelPreview();
-                dispose();
-            }));
+            };
+            AquaDarkMode.runAfterPendingAppearanceChanges(
+                    () -> SwingUtilities.invokeLater(() -> confirm(save)));
         }
+    }
+
+    private void confirm(Runnable save) {
+        // The warning's modal event loop dispatches this too, and disposing now would take the warning down.
+        if (restartWarningShown) {
+            deferredConfirmation = () -> confirm(save);
+            return;
+        }
+        if (closed) {
+            return;
+        }
+        save.run();
+        closed = true;
+        WindowManager.getInstance().endLookAndFeelPreview();
+        dispose();
+    }
+
+    @Override
+    public void dispose() {
+        if (!closed) {
+            closed = true;
+            revertPreview();
+        }
+        super.dispose();
+    }
+
+    private void revertPreview() {
+        if (!lookAndFeelPreviewed) {
+            return;
+        }
+        WindowManager manager = WindowManager.getInstance();
+        manager.endLookAndFeelPreview();
+        Runnable restoreLookAndFeel = () -> {
+            manager.previewLookAndFeel(runtimeLookAndFeel);
+            manager.endLookAndFeelPreview();
+        };
+        if (appearancePreviewed) {
+            restoreAppearance.accept(restoreLookAndFeel);
+        } else {
+            restoreLookAndFeel.run();
+        }
+    }
+
+    private void previewLookAndFeel(Entry selection) {
+        lookAndFeelPreviewed = true;
+        WindowManager.getInstance().previewLookAndFeel(selection.getClassNameForOverride());
     }
 
     private void previewAppearance() {
@@ -259,10 +317,21 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
         AppearanceMode mode = (AppearanceMode) appearanceComboBox.getSelectedItem();
         if (!AquaDarkMode.applyAtRuntime(mode, applied -> {
             if (!applied) {
-                InformationDialog.showWarningDialog(this, Translator.get("prefs_dialog.appearance_mode.restart"));
+                showRestartWarning();
             }
         })) {
-            InformationDialog.showWarningDialog(this, Translator.get("prefs_dialog.appearance_mode.restart"));
+            showRestartWarning();
+        }
+    }
+
+    private void showRestartWarning() {
+        restartWarningShown = true;
+        InformationDialog.showWarningDialog(this, Translator.get("prefs_dialog.appearance_mode.restart"));
+        restartWarningShown = false;
+        Runnable confirmation = deferredConfirmation;
+        deferredConfirmation = null;
+        if (confirmation != null) {
+            confirmation.run();
         }
     }
 }
