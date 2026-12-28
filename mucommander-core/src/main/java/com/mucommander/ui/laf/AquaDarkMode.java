@@ -239,12 +239,19 @@ public final class AquaDarkMode {
         return afterRestore -> {
             changeSequence.incrementAndGet();
             APPEARANCE_EXECUTOR.execute(() -> {
+                boolean previousFollowsSystem = followsSystem;
+                boolean previousRuntimeDark = runtimeDark;
                 followsSystem = mode == AppearanceMode.SYSTEM;
                 runtimeDark = mode == AppearanceMode.DARK || (followsSystem && osIsDark());
-                applyNativeAppearance(mode);
-                committedDark = runtimeDark;
-                mapLookAndFeel = mapped;
-                refreshOnEventThread();
+                if (applyNativeAppearance(mode)) {
+                    committedDark = runtimeDark;
+                    mapLookAndFeel = mapped;
+                    refreshOnEventThread();
+                } else {
+                    LOGGER.warn("Could not restore the application appearance");
+                    followsSystem = previousFollowsSystem;
+                    runtimeDark = previousRuntimeDark;
+                }
                 SwingUtilities.invokeLater(afterRestore);
             });
         };
@@ -332,14 +339,13 @@ public final class AquaDarkMode {
         }
     }
 
-    private static void applyNativeAppearance(AppearanceMode mode) {
+    private static boolean applyNativeAppearance(AppearanceMode mode) {
         Predicate<AppearanceMode> applier = nativeApplier;
-        if (applier != null) {
-            try {
-                applier.test(mode);
-            } catch (RuntimeException | LinkageError e) {
-                LOGGER.warn("Could not update native window appearance", e);
-            }
+        try {
+            return applier == null || applier.test(mode);
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.warn("Could not update native window appearance", e);
+            return false;
         }
     }
 

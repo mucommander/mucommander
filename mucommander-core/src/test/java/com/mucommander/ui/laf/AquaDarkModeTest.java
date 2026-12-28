@@ -338,6 +338,26 @@ public class AquaDarkModeTest {
     }
 
     @Test
+    public void rejectedRestorationKeepsTheAppliedAppearance() throws Exception {
+        AquaDarkMode.initializeStartupAppearance(AppearanceMode.LIGHT);
+        AquaDarkMode.setExplicitOverride(false);
+        AquaDarkMode.setNativeAppearanceApplier(mode -> mode == AppearanceMode.DARK);
+        try {
+            Consumer<Runnable> restore = AquaDarkMode.captureAppearance();
+            applyAndWait(AppearanceMode.DARK);
+
+            CountDownLatch completed = new CountDownLatch(1);
+            restore.accept(completed::countDown);
+            assertTrue(completed.await(5, TimeUnit.SECONDS));
+            assertTrue(AquaDarkMode.isDarkAppearance());
+            assertTrue(AquaDarkMode.isCommittedDarkAppearance());
+        } finally {
+            AquaDarkMode.setNativeAppearanceApplier(null);
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    @Test
     public void failedNativeChangeIsReportedOnEventThread() throws InterruptedException {
         CountDownLatch completed = new CountDownLatch(1);
         AtomicBoolean failureOnEdt = new AtomicBoolean();
