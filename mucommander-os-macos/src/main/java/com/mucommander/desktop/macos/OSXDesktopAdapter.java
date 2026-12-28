@@ -197,6 +197,7 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
             String destPath = destFile.getAbsolutePath();
             copyFileUserTags(sourcePath, destPath);
             copyFileTypeAndCreator(sourcePath, destPath);
+            XAttrUtils.copyTagColor(sourcePath, destPath);
             copyFileComment(sourcePath, destPath);
         }
     }

@@ -27,6 +27,11 @@ public class XAttrUtils {
     /** The key of the spotlight comment section */
     public static final String COMMENT = "com.apple.metadata:kMDItemFinderComment";
 
+    private static final String FINDER_INFO = "com.apple.FinderInfo";
+    private static final int FINDER_INFO_LENGTH = 32;
+    private static final int COLOR_INDEX = 9;
+    private static final int COLOR_MASK = 0x0E;
+
     /**
      * Reads the content of section in file's metadata.
      *
@@ -60,5 +65,17 @@ public class XAttrUtils {
         Memory valueBuffer = new Memory(value.length);
         valueBuffer.write(0, value, 0, value.length);
         MacXAttr.INSTANCE.setxattr(path, key, valueBuffer, valueBuffer.size(), 0, 0);
+    }
+
+    public static void copyTagColor(String sourcePath, String destPath) {
+        byte[] source = read(sourcePath, FINDER_INFO);
+        if (source == null || source.length != FINDER_INFO_LENGTH || (source[COLOR_INDEX] & COLOR_MASK) == 0)
+            return;
+
+        byte[] dest = read(destPath, FINDER_INFO);
+        if (dest == null || dest.length != FINDER_INFO_LENGTH)
+            dest = new byte[FINDER_INFO_LENGTH];
+        dest[COLOR_INDEX] = (byte) (dest[COLOR_INDEX] & ~COLOR_MASK | source[COLOR_INDEX] & COLOR_MASK);
+        write(destPath, FINDER_INFO, dest);
     }
 }
