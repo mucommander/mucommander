@@ -35,8 +35,11 @@ the heading if it does not exist yet; omit headings that have no entries.
 
 ## What does NOT need an entry
 Refactoring, build/CI changes, dependency bumps with no visible effect, tests,
-code comments, documentation-only changes, and changes to unreleased work that
-is already described by an existing entry.
+code comments, and documentation-only changes.
+
+A follow-up to unreleased work needs no new entry only when an existing entry
+already describes that specific change. If the existing entry does not cover a
+later user-visible improvement, refine that entry to include it.
 
 ## Version header
 - The heading `What's new since vX.Y.Z ?` (and the dashed underline, which must
