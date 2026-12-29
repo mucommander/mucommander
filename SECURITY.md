@@ -22,9 +22,9 @@ discussions or pull requests.**
 
 Report them privately through GitHub's private vulnerability reporting:
 
-1. Go to the [Security tab](https://github.com/mucommander/mucommander/security)
+1. Go to the [Security Advisories page]([https://github.com/mucommander/mucommander/security](https://github.com/mucommander/mucommander/security/advisories))
    of this repository.
-2. Click **Report a vulnerability**
+2. Click **New draft security advisory**
    (or go straight to [this link](https://github.com/mucommander/mucommander/security/advisories/new)).
 3. Fill in the form.
 
