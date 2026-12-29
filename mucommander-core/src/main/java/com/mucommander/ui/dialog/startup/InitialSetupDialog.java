@@ -296,7 +296,13 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
         }
         WindowManager manager = WindowManager.getInstance();
         manager.endLookAndFeelPreview();
+        String savedOnClose = MuConfigurations.getPreferences().getVariable(MuPreference.LOOK_AND_FEEL);
         Runnable restoreLookAndFeel = () -> {
+            // the restoration may be deferred: a Look and Feel chosen in the meantime wins
+            if (!Objects.equals(savedOnClose,
+                    MuConfigurations.getPreferences().getVariable(MuPreference.LOOK_AND_FEEL))) {
+                return;
+            }
             manager.previewLookAndFeel(runtimeLookAndFeel);
             manager.endLookAndFeelPreview();
         };

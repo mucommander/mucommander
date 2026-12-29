@@ -152,6 +152,23 @@ public class InitialSetupDialogTest {
         }
     }
 
+    @Test
+    public void deferredRevertKeepsNewerSelection() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.setPreferences(METAL, "light");
+            fixture.open();
+            onEdt(() -> {
+                fixture.selectFamily(FLAT);
+                fixture.appearance().setSelectedItem(AppearanceMode.DARK);
+                fixture.dialog.dispose();
+                // chosen before the queued restoration gets back to the event thread
+                fixture.put(MuPreference.LOOK_AND_FEEL, INTELLIJ);
+            });
+            awaitAppearanceQueue();
+            onEdt(() -> assertEquals(UIManager.getLookAndFeel().getClass().getName(), INTELLIJ));
+        }
+    }
+
     private static void onEdt(Runnable task) throws Exception {
         SwingUtilities.invokeAndWait(task);
     }
