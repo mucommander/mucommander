@@ -333,9 +333,12 @@ public final class AquaDarkMode {
     private static void systemAppearanceChanged(boolean dark) {
         if (followsSystem && runtimeDark != dark) {
             runtimeDark = dark;
-            applyNativeAppearance(AppearanceMode.SYSTEM);
-            committedDark = runtimeDark;
-            refreshOnEventThread();
+            if (applyNativeAppearance(AppearanceMode.SYSTEM)) {
+                committedDark = runtimeDark;
+                refreshOnEventThread();
+            } else {
+                runtimeDark = !dark;
+            }
         }
     }
 

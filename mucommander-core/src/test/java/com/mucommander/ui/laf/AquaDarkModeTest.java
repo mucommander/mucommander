@@ -408,6 +408,15 @@ public class AquaDarkModeTest {
 
             applyAndWait(AppearanceMode.LIGHT);
             assertFalse(AquaDarkMode.isDarkAppearance());
+
+            AquaDarkMode.initializeStartupAppearance("system", () -> false);
+            AquaDarkMode.setNativeAppearanceApplier(mode -> false);
+            notifyChange.accept(true);
+            CountDownLatch rejected = new CountDownLatch(1);
+            AquaDarkMode.runAfterPendingAppearanceChanges(rejected::countDown);
+            assertTrue(rejected.await(5, TimeUnit.SECONDS));
+            assertFalse(AquaDarkMode.isDarkAppearance());
+            assertFalse(AquaDarkMode.isCommittedDarkAppearance());
         } finally {
             AquaDarkMode.setNativeAppearanceApplier(null);
             AquaDarkMode.initializeStartupAppearance(null, () -> false);
