@@ -365,13 +365,20 @@ public class UIScalingTest {
         UIScaling.scaleLookAndFeelFonts();
 
         // GTK's DPI rose well above the display scale, and its fonts with it: they have the whole scale already
-        Font bigNativeFont = new FontUIResource(Font.DIALOG, Font.PLAIN, 36);
-        float bigNativeScale = UIScale.computeFontScaleFactor(bigNativeFont);
-        assertTrue(bigNativeScale > DISPLAY_SCALE, "the native scale must exceed the display scale to tell it apart");
+        int bigSize = 37;
+        Font bigNativeFont = new FontUIResource(Font.DIALOG, Font.PLAIN, bigSize);
         UIManager.getLookAndFeelDefaults().put("Label.font", bigNativeFont);
+        // FlatLaf recomputes its user scale factor from the font that it is given, and adjusts it (to quarter steps
+        // above 1): that is the factor it takes for this font, and the one that it starts from when restarted with it
+        float bigNativeScale = UIScale.getUserScaleFactor();
+        float rawBigNativeScale = UIScale.computeFontScaleFactor(bigNativeFont);
+        assertTrue(bigNativeScale > DISPLAY_SCALE, "the native scale must exceed the display scale to tell it apart");
+        assertTrue(bigNativeScale != rawBigNativeScale, "the ratio of the font must be adjusted by FlatLaf to be told apart");
         UIScaling.scaleLookAndFeelFonts();
-        assertEquals(UIScaling.getScaleFactor(), bigNativeScale, "the scale factor follows the native fonts");
-        assertEquals(UIManager.getFont("Label.font").getSize(), 36, "fonts that have the whole scale already are left");
+        assertEquals(UIScaling.getScaleFactor(), bigNativeScale, "the scale factor is the one that FlatLaf derives");
+        // The GTK scale factor is the raw ratio of its fonts: the remaining ratio is the adjusted scale over it
+        assertEquals(UIManager.getFont("Label.font").getSize(), Math.round(bigSize * (bigNativeScale / rawBigNativeScale)),
+                "fonts that have the whole scale already are left, give or take the adjustment");
 
         // GTK's DPI fell below the display scale: the replacement needs the remaining ratio, which the scaling sets
         Font smallNativeFont = new FontUIResource(Font.DIALOG, Font.PLAIN, 15);
@@ -387,6 +394,71 @@ public class UIScalingTest {
         UIScaling.scaleLookAndFeelFonts();
         assertEquals(UIScaling.getScaleFactor(), DISPLAY_SCALE, "the scale factor is not derived from the scaled font");
         assertEquals(UIManager.getFont("Label.font").getSize(), toppedUpSize, "the scaled font is not scaled again");
+
+        // A restart with the native font that replaced the others starts from the same scale factor
+        MetalLookAndFeel.setCurrentTheme(new DefaultMetalTheme() {
+            private final FontUIResource font = new FontUIResource(Font.DIALOG, Font.PLAIN, bigSize);
+
+            @Override
+            public FontUIResource getControlTextFont() {
+                return font;
+            }
+
+            @Override
+            public FontUIResource getUserTextFont() {
+                return font;
+            }
+
+            @Override
+            public FontUIResource getSystemTextFont() {
+                return font;
+            }
+
+            @Override
+            public FontUIResource getMenuTextFont() {
+                return font;
+            }
+        });
+        try {
+            UIManager.setLookAndFeel(new FakeGtkLookAndFeel());
+            assertEquals(UIScaling.getScaleFactor(), bigNativeScale, "a restart with the native font gives the same scale");
+        } finally {
+            MetalLookAndFeel.setCurrentTheme(new DefaultMetalTheme());
+        }
+    }
+
+    /**
+     * FlatLaf derives no user scale factor from the fonts when its UI scaling is disabled, and keeps it at 1: a native
+     * font that GTK replaces then has no bearing on the scale factor, which is the display scale.
+     */
+    @Test
+    public void testReplacedFontsGiveNoUserScaleFactorWhenFlatLafScalingIsDisabled() throws Exception {
+        System.clearProperty("flatlaf.uiScale");
+        String enabled = System.getProperty("flatlaf.uiScale.enabled");
+        UIManager.setLookAndFeel(new FakeGtkLookAndFeel());
+        DesktopManager.registerAdapter(new FixedScaleDesktopAdapter());
+        DesktopManager.init(false);
+        UIScaling.resetLookAndFeelFontScaling();
+        UIScaling.scaleLookAndFeelFonts();
+
+        try {
+            System.setProperty("flatlaf.uiScale.enabled", "false");
+            int bigSize = 37;
+            Font bigNativeFont = new FontUIResource(Font.DIALOG, Font.PLAIN, bigSize);
+            float rawScale = UIScale.computeFontScaleFactor(bigNativeFont);
+            assertTrue(rawScale > DISPLAY_SCALE, "the font must suggest a scale above the display scale to tell it apart");
+            UIManager.getLookAndFeelDefaults().put("Label.font", bigNativeFont);
+            UIScaling.scaleLookAndFeelFonts();
+
+            assertEquals(UIScaling.getScaleFactor(), DISPLAY_SCALE, "no user scale factor is derived from the font");
+            // GTK's scale factor is still measured on the font, so what GTK has applied is compensated for
+            assertEquals(UIManager.getFont("Label.font").getSize(), Math.round(bigSize * (DISPLAY_SCALE / rawScale)));
+        } finally {
+            if (enabled == null)
+                System.clearProperty("flatlaf.uiScale.enabled");
+            else
+                System.setProperty("flatlaf.uiScale.enabled", enabled);
+        }
     }
 
     private static void assertSameSize(Icon actual, Icon expected) {

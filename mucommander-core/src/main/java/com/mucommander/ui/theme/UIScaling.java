@@ -112,6 +112,28 @@ public final class UIScaling {
     }
 
     /**
+     * Returns the user scale factor that FlatLaf derives from the given font, as it does for the fonts of the defaults
+     * (see its <code>UIScale#updateScaleFactor</code>): the ratio of the font to the platform's default size, rounded to
+     * quarter steps above 1, and 1 below it unless {@code flatlaf.uiScale.allowScaleDown} is set, in which case it is
+     * rounded to tenths; never below 0.1. This is the value that FlatLaf's live factor takes for that font, which is
+     * what the factor measured on the original fonts must be to match it, whether it is refreshed or restarted with.
+     * FlatLaf derives nothing from the fonts when its UI scaling is disabled ({@code flatlaf.uiScale.enabled}), and its
+     * factor stays 1, which is then the factor.
+     */
+    private static float computeFontDerivedUserScaleFactor(Font font) {
+        if (!FlatSystemProperties.getBoolean(FlatSystemProperties.UI_SCALE_ENABLED, true))
+            return 1f;
+
+        float factor = UIScale.computeFontScaleFactor(font);
+        if (factor < 1f)
+            factor = FlatSystemProperties.getBoolean(FlatSystemProperties.UI_SCALE_ALLOW_SCALE_DOWN, false)
+                    ? Math.round(factor * 10f) / 10f : 1f;
+        else if (factor > 1f)
+            factor = Math.round(factor * 4f) / 4f;
+        return Math.max(factor, 0.1f);
+    }
+
+    /**
      * Returns whether the user scale factor was configured explicitly through the
      * {@code flatlaf.uiScale} system property rather than derived automatically from the default font.
      */
@@ -639,8 +661,13 @@ public final class UIScaling {
         /**
          * Measures the scale factors again on the fonts that the look &amp; feel has replaced, which are the native ones:
          * the fonts that the scaling has set are not used, as they are scaled already and would make the scaling
-         * compound on itself. This is why FlatLaf's live user scale factor is not used either, as it is recomputed from
-         * whichever fonts are in the defaults.
+         * compound on itself. This is why FlatLaf's live user scale factor is not read either, as it is recomputed from
+         * whichever fonts are in the defaults: it is derived from the native font in the same way instead, so that it is
+         * the value that FlatLaf's factor takes for that font.
+         * <p>
+         * The GTK factor is the raw ratio of its font to the platform's default size, as it is when it is first
+         * measured, whereas the user scale factor is FlatLaf's adjusted one.
+         * </p>
          *
          * @param replacedFonts the keys of the fonts that were replaced, see {@link #adoptReplacedFonts(UIDefaults)}
          */
@@ -648,13 +675,12 @@ public final class UIScaling {
             if (replacedFonts.contains("Label.font"))
                 gtkFontScaleFactor = UIScale.computeFontScaleFactor(originalFonts.get("Label.font"));
 
-            // FlatLaf derives its user scale factor from its default font, or else from the label font
-            if (replacedFonts.contains("defaultFont") || replacedFonts.contains("Label.font")) {
-                Font font = originalFonts.containsKey("defaultFont") ? originalFonts.get("defaultFont")
-                                                                      : originalFonts.get("Label.font");
-                if (font != null)
-                    userScaleFactor = UIScale.computeFontScaleFactor(font);
-            }
+            // FlatLaf derives its user scale factor from its default font when it is the look & feel in use, or else
+            // from the label font
+            String key = UIManager.getLookAndFeel() instanceof FlatLaf && originalFonts.get("defaultFont") != null
+                    ? "defaultFont" : "Label.font";
+            if (replacedFonts.contains(key) && originalFonts.get(key) != null)
+                userScaleFactor = computeFontDerivedUserScaleFactor(originalFonts.get(key));
         }
 
         /** Fonts are equal whether they are UI resources or not, which makes a difference for the scaling. */
