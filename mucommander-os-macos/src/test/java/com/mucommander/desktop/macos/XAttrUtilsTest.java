@@ -81,7 +81,13 @@ public class XAttrUtilsTest {
     }
 
     private void copyTagColor() {
-        XAttrUtils.copyTagColor(source.toString(), dest.toString());
+        try {
+            var method = OSXDesktopAdapter.class.getDeclaredMethod("copyFileTagColor", String.class, String.class);
+            method.setAccessible(true);
+            method.invoke(new OSXDesktopAdapter(), source.toString(), dest.toString());
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     private static void writeFinderInfo(Path file, int flags) {
