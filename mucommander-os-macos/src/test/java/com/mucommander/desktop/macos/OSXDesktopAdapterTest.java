@@ -31,7 +31,7 @@ import org.testng.annotations.Test;
 
 import com.mucommander.commons.runtime.OsFamily;
 
-public class XAttrUtilsTest {
+public class OSXDesktopAdapterTest {
     private static final String FINDER_INFO = "com.apple.FinderInfo";
 
     private Path source;
