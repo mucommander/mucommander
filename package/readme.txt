@@ -35,6 +35,7 @@ What's new since v1.6.2 ?
 -----------------------
 
 New features:
+- The integrated terminal remembers its visibility and size across restarts.
 - Support extracting password-protected (AES and ZipCrypto encrypted) zip files.
 - Support creating password-protected zip files, encrypted with AES-256.
 - Added 'Show folders size' to the View menu to calculate and display sizes for all folders in the active panel without selecting them first.
