@@ -91,7 +91,10 @@ public class KdeConfig {
         for (int i = files.size() - 1; i >= 0; i--) {
             File file = files.get(i);
             try {
-                Entry entry = findEntry(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8), group, key);
+                // An unlocalized value inherited from the lower-precedence files can still be replaced by this
+                // file unless it is immutable
+                boolean inheritedBase = merged[0] != null && !locked[0];
+                Entry entry = findEntry(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8), group, key, inheritedBase);
                 // Replacing an existing unlocalized entry invalidates the localized values inherited
                 // from the lower-precedence files (as KConfig does), unless they are immutable.
                 // Inserting an unlocalized entry that was absent preserves them, and so do the
@@ -197,7 +200,12 @@ public class KdeConfig {
         boolean lockAll;
     }
 
-    private static Entry findEntry(List<String> lines, String group, String key) {
+    /**
+     * @param inheritedBase whether an unlocalized value that this file may still replace was inherited from the
+     *                      lower-precedence files; replacing it invalidates the localized values defined earlier in
+     *                      this file, even if the file has no unlocalized value yet
+     */
+    private static Entry findEntry(List<String> lines, String group, String key, boolean inheritedBase) {
         // As in KConfig, later definitions override earlier ones, and a group may appear several
         // times in a file: scan the whole file and keep the last value of each locale variant.
         Entry entry = new Entry();
@@ -251,10 +259,15 @@ public class KdeConfig {
                 if (entry.valueLocked[rank])
                     continue;
 
-                // Updating an existing unlocalized entry invalidates the localized values defined
-                // before the update (as KConfig does), unless they are immutable; a localized
-                // definition that follows the update is preserved.
-                if (rank == 0 && entry.values[0] != null) {
+                // Updating an existing unlocalized entry, whether defined earlier in this file or inherited from
+                // the lower-precedence files, invalidates the localized values defined before the update (as
+                // KConfig does), unless they are immutable; a localized definition that follows the update is
+                // preserved. An entry deleted earlier in this file no longer exists, so redefining it is an
+                // insertion, and a deletion of the inherited entry does not update a value, so it leaves the
+                // localized values as they are.
+                boolean baseExists = entry.values[0] != null
+                        || (inheritedBase && !deleted && !entry.valueDeleted[0]);
+                if (rank == 0 && baseExists) {
                     for (int r = 1; r < LOCALE_RANKS; r++) {
                         if (!entry.valueLocked[r])
                             entry.values[r] = null;

@@ -35,6 +35,7 @@ import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
 import com.formdev.flatlaf.FlatLightLaf;
+import com.formdev.flatlaf.util.UIScale;
 import com.mucommander.core.desktop.DesktopManager;
 import com.mucommander.desktop.DefaultDesktopAdapter;
 
@@ -42,6 +43,9 @@ import com.mucommander.desktop.DefaultDesktopAdapter;
  * Tests {@link UIScaling}.
  */
 public class UIScalingTest {
+
+    /** The desktop scale factor reported by {@link FixedScaleDesktopAdapter}. */
+    private static final float DISPLAY_SCALE = 1.5f;
 
     /** Reports a fixed desktop scale factor. */
     private static class FixedScaleDesktopAdapter extends DefaultDesktopAdapter {
@@ -52,7 +56,7 @@ public class UIScalingTest {
 
         @Override
         public float getDesktopScaleFactor() {
-            return 1.5f;
+            return DISPLAY_SCALE;
         }
     }
 
@@ -101,8 +105,20 @@ public class UIScalingTest {
         DesktopManager.init(false);
 
         UIScaling.resetLookAndFeelFontScaling();
+        // The size before any scaling, so that the first refresh is checked on its own rather than being taken as the
+        // expectation of the others: a refresh that scales nothing would otherwise pass the repeated-refresh checks
+        int baseline = UIManager.getFont("Label.font").getSize();
+        float userScaleFactor = UIScale.getUserScaleFactor();
+        assertEquals(UIScaling.getDisplayScaleFactor(), DISPLAY_SCALE);
+        // FlatLaf has already scaled its fonts by its own factor, so only the remaining ratio is applied
+        float ratio = DISPLAY_SCALE <= userScaleFactor ? 1f : DISPLAY_SCALE / userScaleFactor;
+        int expected = Math.round(baseline * ratio);
+        assertTrue(expected > baseline, "the environment must leave some scaling to apply: FlatLaf's user scale factor "
+                + userScaleFactor + " must be lower than the display scale " + DISPLAY_SCALE);
+
         UIScaling.scaleLookAndFeelFonts();
         Font first = UIManager.getFont("Label.font");
+        assertEquals(first.getSize(), expected, "first refresh");
 
         for (int i = 0; i < 4; i++) {
             UIScaling.scaleLookAndFeelFonts();
@@ -148,9 +164,20 @@ public class UIScalingTest {
             DesktopManager.init(false);
 
             UIScaling.resetLookAndFeelFontScaling();
+            // The size before any scaling, so that the first refresh is checked on its own: see the FlatLaf test above
+            int baseline = UIManager.getFont("Label.font").getSize();
+            assertEquals(baseline, 20, "the theme's font");
+            assertEquals(UIScaling.getDisplayScaleFactor(), DISPLAY_SCALE);
+            // FlatLaf derives its user scale factor from these fonts, and the larger of it and the display scale
+            // applies in full as this look & feel does not scale its fonts itself
+            float expectedScaleFactor = Math.max(UIScale.getUserScaleFactor(), DISPLAY_SCALE);
+            int expected = Math.round(baseline * expectedScaleFactor);
+
             UIScaling.scaleLookAndFeelFonts();
             Font first = UIManager.getFont("Label.font");
             float firstScaleFactor = UIScaling.getScaleFactor();
+            assertEquals(first.getSize(), expected, "first refresh");
+            assertEquals(firstScaleFactor, expectedScaleFactor, "scale factor after the first refresh");
 
             for (int i = 0; i < 4; i++) {
                 UIScaling.scaleLookAndFeelFonts();

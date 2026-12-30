@@ -81,6 +81,13 @@ public class FoldersTreePanel implements TreeSelectionListener,
 							TreeModelListener, ConfigurationListener {
 	private static final Logger LOGGER = LoggerFactory.getLogger(FoldersTreePanel.class);
 	
+    /**
+     * Row height policy of the tree: a value that is not positive makes the renderer determine the height of each row,
+     * so that rows follow the size of the folder icons and of the font, whereas a positive value would make all the
+     * rows that high, which is what look &amp; feels may install by default.
+     */
+    private static final int VARIABLE_ROW_HEIGHT = 0;
+
     /** Directory tree */
     private JTree tree;
 
@@ -126,6 +133,10 @@ public class FoldersTreePanel implements TreeSelectionListener,
         FileComparator sort = new FileComparator(FileComparator.CRITERION.NAME, true, true, folderPanel.getFileTable().getFileTableModel().getNameFunc(), locale, fileComparatorMode);
         model = new FilesTreeModel(treeFileFilter, sort);
         tree = new JTree(model);
+        // Set explicitly, as the row height installed by the look & feel may be a fixed one, and as the explicit
+        // value is also kept when the look & feel changes. Must be done before any change of preferences or of the
+        // icon size is handled.
+        tree.setRowHeight(VARIABLE_ROW_HEIGHT);
 		tree.setFont(ThemeCache.tableFont);
         tree.setBackground(ThemeCache.backgroundColors[ThemeCache.INACTIVE][ThemeCache.NORMAL]);
 
@@ -228,7 +239,9 @@ public class FoldersTreePanel implements TreeSelectionListener,
      * Invalidates the row layout cached by the tree (e.g. after the file icon size changed), so that the rows are
      * measured again using the renderer's current preferred size.
      * <p>
-     * Changing the row height makes the tree's layout cache drop the sizes it holds. This is done rather than firing
+     * Changing the row height makes the tree's layout cache drop the sizes it holds, and it is changed through another
+     * value and back to the variable row height policy, rather than to the value currently held by the tree, which
+     * could otherwise be a fixed height that keeps the rows from following the icons. This is done rather than firing
      * a structure change, which would also make the tree forget the expanded state of the folders: it would be lost
      * for the folders that are expanded beneath a collapsed one, and which are expected to be expanded again when the
      * collapsed folder is opened. The selection and the directory cache are left untouched as well: cached icons are
@@ -236,9 +249,8 @@ public class FoldersTreePanel implements TreeSelectionListener,
      * </p>
      */
     private void invalidateRowLayout() {
-        int rowHeight = tree.getRowHeight();
-        tree.setRowHeight(rowHeight + 1);
-        tree.setRowHeight(rowHeight);
+        tree.setRowHeight(VARIABLE_ROW_HEIGHT + 1);
+        tree.setRowHeight(VARIABLE_ROW_HEIGHT);
     }
 
     /**
