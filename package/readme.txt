@@ -39,7 +39,7 @@ New features:
 - Support creating password-protected zip files, encrypted with AES-256.
 - Added 'Show folders size' to the View menu to calculate and display sizes for all folders in the active panel without selecting them first.
 - Added two look and feels for macOS: FlatLaf macOS Light, and FlatLaf macOS Dark.
-- Choose Light, Dark or system appearance on supported macOS, Windows and GNOME desktops.
+- Choose Light, Dark or system appearance on supported macOS, Windows and GNOME desktops, with grouped FlatLaf variants and a live preview during initial setup.
 - Use your mouse’s forward and back buttons to navigate through folder history.
 
 Improvements:
