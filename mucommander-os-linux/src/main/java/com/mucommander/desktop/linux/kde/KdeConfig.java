@@ -88,18 +88,26 @@ public class KdeConfig {
         // precedence) file from overriding the value.
         String[] merged = new String[LOCALE_RANKS];
         boolean[] locked = new boolean[LOCALE_RANKS];
+        // Whether the unlocalized entry was deleted by the lower-precedence files and not defined again since: the
+        // deletion leaves a marker, which keeps standing for an existing (deleted) entry when a later file defines it
+        boolean baseDeleted = false;
         for (int i = files.size() - 1; i >= 0; i--) {
             File file = files.get(i);
             try {
-                // An unlocalized value inherited from the lower-precedence files can still be replaced by this
-                // file unless it is immutable
-                boolean inheritedBase = merged[0] != null && !locked[0];
-                Entry entry = findEntry(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8), group, key, inheritedBase);
+                // An unlocalized value inherited from the lower-precedence files can still be replaced or deleted by
+                // this file unless it is immutable, and so can be defined again over a deletion that it inherited
+                boolean inheritedValue = merged[0] != null && !locked[0];
+                boolean inheritedDeletion = baseDeleted && !locked[0];
+                Entry entry = findEntry(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8), group, key,
+                        inheritedValue, inheritedDeletion);
                 // Replacing or deleting an existing unlocalized entry invalidates the localized values inherited
-                // from the lower-precedence files (as KConfig does), unless they are immutable.
-                // Inserting an unlocalized entry that was absent preserves them, and so does deleting one that
-                // does not exist, and so do the localized values defined by this file, which are applied below.
-                if (!locked[0] && (entry.values[0] != null || entry.valueDeleted[0]) && merged[0] != null) {
+                // from the lower-precedence files (as KConfig does), unless they are immutable. A deleted entry
+                // still exists as far as defining it again goes, but there is nothing left to delete in it.
+                // Inserting an unlocalized entry that was never defined preserves them, and so does deleting one
+                // that does not exist, and so do the localized values defined by this file, which are applied below.
+                boolean replaced = entry.values[0] != null && (merged[0] != null || baseDeleted);
+                boolean deletedExisting = entry.valueDeleted[0] && merged[0] != null;
+                if (!locked[0] && (replaced || deletedExisting)) {
                     for (int rank = 1; rank < LOCALE_RANKS; rank++) {
                         if (!locked[rank])
                             merged[rank] = null;
@@ -108,10 +116,16 @@ public class KdeConfig {
                 for (int rank = 0; rank < LOCALE_RANKS; rank++) {
                     if (locked[rank])
                         continue;
-                    if (entry.values[rank] != null)
+                    if (entry.values[rank] != null) {
                         merged[rank] = entry.values[rank];
-                    else if (entry.valueDeleted[rank])
+                        if (rank == 0)
+                            baseDeleted = false;
+                    }
+                    else if (entry.valueDeleted[rank]) {
                         merged[rank] = null; // "key[$d]" removes the value inherited from lower-precedence files
+                        if (rank == 0)
+                            baseDeleted = true;
+                    }
                 }
                 for (int rank = 0; rank < LOCALE_RANKS; rank++) {
                     if (entry.valueLocked[rank])
@@ -201,11 +215,15 @@ public class KdeConfig {
     }
 
     /**
-     * @param inheritedBase whether an unlocalized value that this file may still replace or delete was inherited from
-     *                      the lower-precedence files; replacing or deleting it invalidates the localized values
-     *                      defined earlier in this file, even if the file has no unlocalized value yet
+     * @param inheritedValue    whether an unlocalized value that this file may still replace or delete was inherited
+     *                          from the lower-precedence files; replacing or deleting it invalidates the localized
+     *                          values defined earlier in this file, even if the file has no unlocalized value yet
+     * @param inheritedDeletion whether the lower-precedence files deleted the unlocalized entry and left it deleted:
+     *                          defining it again is an update of an existing entry too, which invalidates the localized
+     *                          values defined earlier in this file, but there is nothing left to delete
      */
-    private static Entry findEntry(List<String> lines, String group, String key, boolean inheritedBase) {
+    private static Entry findEntry(List<String> lines, String group, String key, boolean inheritedValue,
+                                   boolean inheritedDeletion) {
         // As in KConfig, later definitions override earlier ones, and a group may appear several
         // times in a file: scan the whole file and keep the last value of each locale variant.
         Entry entry = new Entry();
@@ -262,10 +280,13 @@ public class KdeConfig {
                 // Updating or deleting an existing unlocalized entry, whether defined earlier in this file or
                 // inherited from the lower-precedence files, invalidates the localized values defined before the
                 // change (as KConfig does), unless they are immutable; a localized definition that follows the
-                // change is preserved. An entry deleted earlier in this file no longer exists, so redefining it is
-                // an insertion and deleting it again changes nothing.
-                boolean baseExists = entry.values[0] != null
-                        || (inheritedBase && !entry.valueDeleted[0]);
+                // change is preserved. A deleted entry keeps standing for an existing one when it is defined again,
+                // whether it was deleted earlier in this file or by the lower-precedence files, but it has nothing
+                // left to delete: deleting it again changes nothing. Only an entry that was never defined is
+                // inserted, which leaves the localized values as they are.
+                boolean baseExists = deleted
+                        ? entry.values[0] != null || (inheritedValue && !entry.valueDeleted[0])
+                        : entry.values[0] != null || entry.valueDeleted[0] || inheritedValue || inheritedDeletion;
                 if (rank == 0 && baseExists) {
                     for (int r = 1; r < LOCALE_RANKS; r++) {
                         if (!entry.valueLocked[r])

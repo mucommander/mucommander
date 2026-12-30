@@ -275,10 +275,13 @@ public class WindowManager implements WindowListener, ConfigurationListener {
 
         // The UI scale may have changed while the frames were built, when global refreshes did not reach them yet
         newMainFrames.forEach(MainFrame::refreshScaleIfStale);
-        // File-table row heights depend on the current icon dimension, which may have changed after the
-        // frame captured its scale generation. Recompute on the EDT using the current dimension even when
-        // the captured generation matches, without relying on scaleGeneration alone.
-        newMainFrames.forEach(frame -> SwingUtilities.invokeLater(frame::updateFileTablesRowHeight));
+        // File-table row heights and the drive buttons' icons depend on the current icon dimension, which may have
+        // changed after the frame captured its scale generation. Recompute them on the EDT using the current
+        // dimension even when the captured generation matches, without relying on scaleGeneration alone.
+        newMainFrames.forEach(frame -> SwingUtilities.invokeLater(() -> {
+            frame.refreshDriveButtonsIcon();
+            frame.updateFileTablesRowHeight();
+        }));
 
         // Set new window's title. Window titles show window number only if there is more than one window.
         // So if a second window was just created, we update first window's title so that it shows window number (#1).
