@@ -212,7 +212,7 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
             XAttrUtils.write(destPath, TAGS_PROPERTY_NAME, bytes);
     }
 
-    private void copyFileTagColor(String sourcePath, String destPath) {
+    void copyFileTagColor(String sourcePath, String destPath) {
         byte[] source = XAttrUtils.read(sourcePath, FINDER_INFO);
         if (source == null || source.length != FINDER_INFO_LENGTH || (source[COLOR_INDEX] & COLOR_MASK) == 0)
             return;
