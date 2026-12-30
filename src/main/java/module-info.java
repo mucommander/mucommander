@@ -47,6 +47,7 @@ module org.mucommander {
     requires com.formdev.flatlaf;
     requires vaqua;
     requires jetbrains.jediterm;
+    requires com.jthemedetector;
 
     // Logging dependencies
     requires org.slf4j;
@@ -64,4 +65,6 @@ module org.mucommander {
     uses OperatingSystemService;
     uses com.mucommander.protocol.ui.ProtocolPanelProvider;
     uses TranslationService;
+    provides com.mucommander.os.api.SystemThemeDetector
+        with com.mucommander.main.JSystemThemeDetector;
 }

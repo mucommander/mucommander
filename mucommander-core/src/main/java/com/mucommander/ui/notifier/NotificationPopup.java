@@ -30,8 +30,11 @@ import javax.swing.event.PopupMenuListener;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Dialog;
+import java.awt.Frame;
 import java.awt.Insets;
 import java.awt.Point;
+import java.awt.Window;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.Timer;
@@ -82,7 +85,7 @@ final class NotificationPopup {
                     Point position = getPosition(mainFrame, panel.getWidth());
                     popup.setLocation(mainFrame.getLocation().x + position.x,
                             mainFrame.getLocation().y + position.y);
-                    setOpacity(popup, OPACITY);
+                    setOpacity(mainFrame, popup, OPACITY);
                 });
             }
         }
@@ -175,16 +178,30 @@ final class NotificationPopup {
         labelText.setText(notificationText);
         Point position = getPosition(mainFrame, panel.getWidth());
         popup.show(mainFrame, position.x, position.y);
-        setOpacity(popup, OPACITY);
+        setOpacity(mainFrame, popup, OPACITY);
         scheduleClosing(timeout);
     }
 
-    private void setOpacity(Component comp, float opacity) {
+    private void setOpacity(Window mainFrame, Component comp, float opacity) {
+        Window window = SwingUtilities.getWindowAncestor(comp);
+        // A lightweight popup shares the main frame's window: setting its opacity would affect the
+        // whole main frame, and decorated frames do not support opacity anyway.
+        if (window == null || window == mainFrame || isDecorated(window))
+            return;
+
         try {
-            SwingUtilities.getWindowAncestor(comp).setOpacity(opacity);
+            window.setOpacity(opacity);
         } catch (Exception e) {
             LOGGER.debug("Error setting opacity for notification popup", e);
         }
+    }
+
+    private static boolean isDecorated(Window window) {
+        if (window instanceof Frame)
+            return !((Frame) window).isUndecorated();
+        if (window instanceof Dialog)
+            return !((Dialog) window).isUndecorated();
+        return false;
     }
 
     private void scheduleClosing(long timeout) {

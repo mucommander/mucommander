@@ -54,6 +54,7 @@ jar {
         include 'resources/com/pty4j/**'
         exclude 'kotlin/**'  // Excluded - on module path
         exclude 'com/sun/jna/**'  // Excluded - on module path
+        exclude 'org/jetbrains/annotations/**'  // Supplied by the annotations module
         exclude 'codegen/**'
         exclude 'META-INF/**'
     } }

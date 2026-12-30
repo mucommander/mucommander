@@ -67,6 +67,32 @@ tasks.register('printVersionName') {
 
 repositories {
     mavenCentral()
+    maven {
+        url 'https://jitpack.io'
+        // JitPack is trusted for this module only, and its artifact is pinned by checksum below.
+        content { includeModule 'com.github.Dansoftowner', 'jSystemThemeDetector' }
+    }
+}
+
+// SHA-256 checksums of artifacts resolved from JitPack, which builds them on demand rather than serving
+// immutable published releases. The build fails if a resolved artifact from that group is missing or differs.
+def jitpackArtifactSha256 = [
+    'com.github.Dansoftowner:jSystemThemeDetector:3.9.1': '789f99f7e4fa7cecd9fcdf51adc9718e876d9abe4c43e7480199f97438329f13',
+]
+configurations.matching { it.canBeResolved }.configureEach { configuration ->
+    configuration.incoming.afterResolve { resolvable ->
+        resolvable.artifacts.artifacts.each { artifact ->
+            def id = artifact.id.componentIdentifier
+            if (id instanceof ModuleComponentIdentifier && id.group == 'com.github.Dansoftowner') {
+                def key = "${id.group}:${id.module}:${id.version}".toString()
+                def expected = jitpackArtifactSha256[key]
+                def actual = java.security.MessageDigest.getInstance('SHA-256').digest(artifact.file.bytes).encodeHex().toString()
+                if (expected == null || expected != actual) {
+                    throw new GradleException("Unverified JitPack artifact ${artifact.file.name} (${key}): SHA-256 ${actual}")
+                }
+            }
+        }
+    }
 }
 
 ext.nonModulePathJpmsModules = [
@@ -260,10 +286,25 @@ compileJava {
 }
 
 dependencies {
+    components {
+        withModule('de.jangassen:jfa') {
+            if (id.version == '1.2.0') {
+                allVariants {
+                    withDependencies {
+                        // jfa requests JNA 5.7.0:jpms, a classifier not published for newer JNA versions.
+                        removeAll { it.group == 'net.java.dev.jna' && it.name == 'jna' }
+                        add('net.java.dev.jna:jna:5.7.0')
+                    }
+                }
+            }
+        }
+    }
+
     comprise 'com.beust:jcommander:1.82'
     comprise 'com.formdev:flatlaf:3.8'
     comprise 'org.violetlib:vaqua:10'
     comprise project(':jetbrains-jediterm')
+    implementation 'com.github.Dansoftowner:jSystemThemeDetector:3.9.1'
 
     compileOnly 'com.google.code.findbugs:jsr305:1.3.9'
 
@@ -271,6 +312,7 @@ dependencies {
     implementation 'org.slf4j:slf4j-api:2.0.17'
     implementation 'ch.qos.logback:logback-core:1.5.37'
     implementation 'ch.qos.logback:logback-classic:1.5.37'
+    runtimeOnly 'org.jetbrains:annotations:26.0.2-1'
 
     // Add direct dependencies on JPMS modules for compilation
     implementation project(':mucommander-core')
@@ -403,15 +445,19 @@ tasks.register('runJpms', JavaExec) {
     }
     def ourProjectClasses = files(projectClassesList)
 
+    def runtimeClasspathFiles = configurations.runtimeClasspath
+
     // External dependencies only (not our subprojects' compiled classes)
     // Include local JARs from libs directories (libguestfs.jar, jadb.jar, vim25.jar, etc.)
-    def externalDeps = configurations.runtimeClasspath.filter {
-        (!it.path.contains('/mucommander-') ||
+    def externalDeps = runtimeClasspathFiles.filter {
+        // Normalize separators so the path checks below also match on Windows
+        def path = it.path.replace(File.separatorChar, '/' as char)
+        (!path.contains('/mucommander-') ||
          it.name == 'jadb.jar' ||
          it.name == 'libguestfs.jar' ||
          it.name == 'vim25.jar') &&
-        !it.path.contains('/mucommander/') &&
-        !it.name.startsWith('annotations-') &&
+        !path.contains('/mucommander/') &&
+        (!it.name.startsWith('annotations-') || path.contains('/org.jetbrains/annotations/')) &&
         !it.name.contains('vappearances') &&
         !it.name.startsWith('jnr-') &&
         !it.name.contains('javax.activation') &&
@@ -441,7 +487,7 @@ tasks.register('runJpms', JavaExec) {
 
     // For cloud protocols (GCS, GDrive) and format modules (RPM) that use --add-reads=ALL-UNNAMED,
     // their Google Cloud/API dependencies and sevenzipjbinding need to be on classpath (unnamed modules)
-    def classpathLibs = configurations.runtimeClasspath.filter {
+    def classpathLibs = runtimeClasspathFiles.filter {
         it.name.contains('google-http-client') ||
         it.name.contains('google-api-client') ||
         it.name.contains('google-auth') ||
@@ -693,7 +739,9 @@ tasks.register('createJpmsPackaging') {
         def modulePathDeps = [:] as Map<String, File>
         def classpathDeps = [] as List<File>
 
-        configurations.runtimeClasspath.each { file ->
+        def runtimeClasspathFiles = configurations.runtimeClasspath
+
+        runtimeClasspathFiles.each { file ->
             // Skip basic exclusions
             if (file.path.contains('/mucommander-') ||
                 file.path.contains('/mucommander/') ||
@@ -714,7 +762,7 @@ tasks.register('createJpmsPackaging') {
                 // Exclude errorprone-annotations - causes split package conflicts
                 file.name.contains('error_prone_annotations') ||
                 file.name.contains('errorprone-annotations') ||
-                // Exclude jetbrains annotations - embedded in jetbrains-jediterm
+                // Exclude older JetBrains annotations
                 file.name.startsWith('annotations-13.') ||
                 // Exclude checker-qual - embedded in main JAR
                 file.name.startsWith('checker-qual-')) {
@@ -858,6 +906,7 @@ tasks.register('afterEclipseImport') {
         File f = file('.settings/org.eclipse.core.resources.prefs')
         f.write('eclipse.preferences.version=1\n')
         f.append('encoding//src/main/resources/languages.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_af.properties=UTF-8\n')
         f.append('encoding//src/main/resources/dictionary_ar.properties=UTF-8\n')
         f.append('encoding//src/main/resources/dictionary_be.properties=UTF-8\n')
         f.append('encoding//src/main/resources/dictionary_ca.properties=UTF-8\n')

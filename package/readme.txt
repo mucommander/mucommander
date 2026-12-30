@@ -37,20 +37,30 @@ What's new since v1.6.2 ?
 New features:
 - Support extracting password-protected (AES and ZipCrypto encrypted) zip files.
 - Support creating password-protected zip files, encrypted with AES-256.
+- Added 'Show folders size' to the View menu to calculate and display sizes for all folders in the active panel without selecting them first.
+- Added two look and feels for macOS: FlatLaf macOS Light, and FlatLaf macOS Dark.
+- Choose Light, Dark or system appearance on supported macOS, Windows and GNOME desktops.
+- Use your mouse’s forward and back buttons to navigate through folder history.
 
 Improvements:
 - Terminal: Font and color updates now apply instantly.
 - Support zip64 files (zip files larger than 4gb).
 - Entering a non-browsable file path into the location bar now selects the file in its parent folder instead of triggering a download.
 - S3 directories that are created by other tools and have no placeholder object can be opened.
+- After selecting a bookmark from the drive menu, focus now moves to the folder’s file table.
 
 Localization:
--
+- Added Afrikaans.
 
 Bug fixes:
 - Hide the breadcrumbs component when navigating away from application window while holding down the ctrl/cmd key.
 - Dynamically update the path displayed in the breadcrumbs component in case the current path changes while its displayed.
 - S3 bookmarks can now be opened even when their AWS credentials have not been previously stored.
+- Fixed custom commands (and the "Open with" menu) not loading on Windows after restart.
+- Copying a named pipe now fails with an error identifying its path, rather than waiting indefinitely.
+- The first character of a file/folder name is no longer dropped in an archive when compressing items located
+  directly under a filesystem root.
+- Information dialogs are now centered relative to their parent window on KDE/Wayland.
 
 Known issues:
 - Some translations may not be up-to-date.

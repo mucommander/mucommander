@@ -191,6 +191,7 @@ public class ActionManager {
         registerAction(new ShowDebugConsoleAction.Descriptor(),             ShowDebugConsoleAction::new);
         registerAction(new ShowFilePropertiesAction.Descriptor(),           ShowFilePropertiesAction::new);
         registerAction(new ShowFilePopupMenuAction.Descriptor(),            ShowFilePopupMenuAction::new);
+        registerAction(new ShowFoldersSizeAction.Descriptor(),              ShowFoldersSizeAction::new);
         registerAction(new ShowKeyboardShortcutsAction.Descriptor(),        ShowKeyboardShortcutsAction::new);
         registerAction(new ShowParentFoldersQLAction.Descriptor(),          ShowParentFoldersQLAction::new);
         registerAction(new ShowPreferencesAction.Descriptor(),              ShowPreferencesAction::new);
