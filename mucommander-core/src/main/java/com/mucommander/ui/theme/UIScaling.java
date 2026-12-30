@@ -465,8 +465,6 @@ public final class UIScaling {
      * </p>
      */
     public static void scaleLookAndFeelFonts() {
-        float scaleFactor = getScaleFactor();
-
         // Use the look & feel's own defaults rather than UIManager.getDefaults(): puts there would go to the
         // user defaults, which outlive a look & feel change and would shadow the new look & feel's fonts
         // (and keep the FONTS_SCALED_KEY state set).
@@ -476,10 +474,14 @@ public final class UIScaling {
 
         // Fonts that the look & feel has replaced since they were scaled (e.g. GTK refreshing its own fonts when its
         // theme or DPI change) are not scaled anymore: they become the original fonts that the scaling starts from,
-        // instead of being left as the look & feel set them because the ratio that was applied is still the right one
+        // instead of being left as the look & feel set them because the ratio that was applied is still the right one.
+        // The scale factors that were measured on the fonts they replace are measured again on them, which must
+        // precede the use of the scale factor below, as it relies on the saved one.
         Set<Object> replacedFonts = state != null ? state.adoptReplacedFonts(defaults) : Set.of();
-        if (replacedFonts.contains("Label.font") && isGtkLookAndFeel())
-            state.gtkFontScaleFactor = UIScale.computeFontScaleFactor(state.originalFonts.get("Label.font"));
+        if (state != null && isGtkLookAndFeel())
+            state.measureReplacedFonts(replacedFonts);
+
+        float scaleFactor = getScaleFactor();
 
         float gtkFontScaleFactor = 1f;
         // Replacing the fonts makes FlatLaf recompute its user scale factor from them, so the factor
@@ -604,8 +606,11 @@ public final class UIScaling {
         /** The ratio the fonts of the defaults are currently scaled by, 1 if they are the original ones */
         float appliedRatio = 1f;
 
-        /** FlatLaf's user scale factor, as measured on the original fonts, whichever the look &amp; feel */
-        final float userScaleFactor;
+        /**
+         * FlatLaf's user scale factor, as measured on the original fonts, whichever the look &amp; feel. It is measured
+         * again when the look &amp; feel replaces them.
+         */
+        float userScaleFactor;
 
         FontScalingState(float gtkFontScaleFactor, float userScaleFactor) {
             this.gtkFontScaleFactor = gtkFontScaleFactor;
@@ -629,6 +634,27 @@ public final class UIScaling {
                 }
             }
             return replaced;
+        }
+
+        /**
+         * Measures the scale factors again on the fonts that the look &amp; feel has replaced, which are the native ones:
+         * the fonts that the scaling has set are not used, as they are scaled already and would make the scaling
+         * compound on itself. This is why FlatLaf's live user scale factor is not used either, as it is recomputed from
+         * whichever fonts are in the defaults.
+         *
+         * @param replacedFonts the keys of the fonts that were replaced, see {@link #adoptReplacedFonts(UIDefaults)}
+         */
+        void measureReplacedFonts(Set<Object> replacedFonts) {
+            if (replacedFonts.contains("Label.font"))
+                gtkFontScaleFactor = UIScale.computeFontScaleFactor(originalFonts.get("Label.font"));
+
+            // FlatLaf derives its user scale factor from its default font, or else from the label font
+            if (replacedFonts.contains("defaultFont") || replacedFonts.contains("Label.font")) {
+                Font font = originalFonts.containsKey("defaultFont") ? originalFonts.get("defaultFont")
+                                                                      : originalFonts.get("Label.font");
+                if (font != null)
+                    userScaleFactor = UIScale.computeFontScaleFactor(font);
+            }
         }
 
         /** Fonts are equal whether they are UI resources or not, which makes a difference for the scaling. */

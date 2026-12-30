@@ -342,6 +342,53 @@ public class UIScalingTest {
                 "the replacement is not scaled again");
     }
 
+    /** A look &amp; feel that identifies itself as GTK, to exercise what applies to the fonts that GTK scales itself. */
+    private static class FakeGtkLookAndFeel extends MetalLookAndFeel {
+        @Override
+        public String getID() {
+            return "GTK";
+        }
+    }
+
+    /**
+     * When GTK replaces its fonts (e.g. its DPI changed), the scale factors that were measured on the fonts they
+     * replace are measured again on the native fonts, before the scale that applies is determined from them. Fonts that
+     * the scaling has set are not native ones: refreshing again must not take them for native fonts.
+     */
+    @Test
+    public void testScaleFactorsAreMeasuredAgainOnTheFontsThatGtkReplaces() throws Exception {
+        System.clearProperty("flatlaf.uiScale");
+        UIManager.setLookAndFeel(new FakeGtkLookAndFeel());
+        DesktopManager.registerAdapter(new FixedScaleDesktopAdapter());
+        DesktopManager.init(false);
+        UIScaling.resetLookAndFeelFontScaling();
+        UIScaling.scaleLookAndFeelFonts();
+
+        // GTK's DPI rose well above the display scale, and its fonts with it: they have the whole scale already
+        Font bigNativeFont = new FontUIResource(Font.DIALOG, Font.PLAIN, 36);
+        float bigNativeScale = UIScale.computeFontScaleFactor(bigNativeFont);
+        assertTrue(bigNativeScale > DISPLAY_SCALE, "the native scale must exceed the display scale to tell it apart");
+        UIManager.getLookAndFeelDefaults().put("Label.font", bigNativeFont);
+        UIScaling.scaleLookAndFeelFonts();
+        assertEquals(UIScaling.getScaleFactor(), bigNativeScale, "the scale factor follows the native fonts");
+        assertEquals(UIManager.getFont("Label.font").getSize(), 36, "fonts that have the whole scale already are left");
+
+        // GTK's DPI fell below the display scale: the replacement needs the remaining ratio, which the scaling sets
+        Font smallNativeFont = new FontUIResource(Font.DIALOG, Font.PLAIN, 15);
+        float smallNativeScale = UIScale.computeFontScaleFactor(smallNativeFont);
+        assertTrue(smallNativeScale < DISPLAY_SCALE, "the native scale must be below the display scale to be topped up");
+        UIManager.getLookAndFeelDefaults().put("Label.font", smallNativeFont);
+        UIScaling.scaleLookAndFeelFonts();
+        int toppedUpSize = Math.round(15 * (DISPLAY_SCALE / smallNativeScale));
+        assertEquals(UIScaling.getScaleFactor(), DISPLAY_SCALE, "the display scale applies again");
+        assertEquals(UIManager.getFont("Label.font").getSize(), toppedUpSize, "topped up from the native font");
+
+        // The font that the scaling has just set is not a native font: refreshing again leaves it, and the factors
+        UIScaling.scaleLookAndFeelFonts();
+        assertEquals(UIScaling.getScaleFactor(), DISPLAY_SCALE, "the scale factor is not derived from the scaled font");
+        assertEquals(UIManager.getFont("Label.font").getSize(), toppedUpSize, "the scaled font is not scaled again");
+    }
+
     private static void assertSameSize(Icon actual, Icon expected) {
         assertEquals(actual.getIconWidth(), expected.getIconWidth(), "width");
         assertEquals(actual.getIconHeight(), expected.getIconHeight(), "height");

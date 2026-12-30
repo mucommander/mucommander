@@ -120,6 +120,7 @@ public class ThemeManagerFontCatchUpOrderingTest {
         AtomicReference<Font> appliedByCatchUp = new AtomicReference<>();
         AtomicReference<Font> lastListenerFont = new AtomicReference<>();
         AtomicBoolean applierHeldListeners = new AtomicBoolean(true);
+        AtomicBoolean applierHeldManager = new AtomicBoolean(false);
 
         ThemeListener listener = new ThemeListener() {
             public void fontChanged(FontChangedEvent e) {
@@ -136,6 +137,7 @@ public class ThemeManagerFontCatchUpOrderingTest {
             ThemeManager.addCurrentThemeListenerAndApplyFont(listener, Theme.FILE_TABLE_FONT, font -> {
                 appliedByCatchUp.set(font);
                 applierHeldListeners.set(Thread.holdsLock(getListenersMap()));
+                applierHeldManager.set(Thread.holdsLock(ThemeManager.class));
                 applierEntered.countDown();
                 try {
                     // Hold ThemeManager locks while blocked to simulate long apply (e.g. setRowHeight)
@@ -165,8 +167,15 @@ public class ThemeManagerFontCatchUpOrderingTest {
         assertTrue(applierEntered.await(5, TimeUnit.SECONDS), "catch-up applier should have started");
         eventThread.start();
 
-        // Give eventThread a chance to block on ThemeManager.class / listeners
-        Thread.sleep(200);
+        // Wait until the event thread has attempted its update, which makes it wait for the monitor of the manager that
+        // the catch-up holds (setCurrentFont is synchronized on it): it cannot get further than that until the catch-up
+        // releases it. This does not depend on how long the thread takes to get there, and stops if it did not block.
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (eventThread.getState() != Thread.State.BLOCKED && eventThread.getState() != Thread.State.TERMINATED
+                && System.nanoTime() < deadline)
+            Thread.sleep(1);
+        assertEquals(eventThread.getState(), Thread.State.BLOCKED,
+                "font event must be waiting for the manager lock that the catch-up holds");
         // Event should still be pending because catch-up holds locks
         assertEquals(eventDone.getCount(), 1, "font event must not have completed while catch-up holds locks");
 
@@ -177,6 +186,7 @@ public class ThemeManagerFontCatchUpOrderingTest {
         catchUpThread.join(2000);
         eventThread.join(2000);
 
+        assertTrue(applierHeldManager.get(), "catch-up must apply the font while holding the manager lock that orders events");
         assertFalse(applierHeldListeners.get(), "catch-up must not hold the listeners monitor while applying");
         assertEquals(appliedByCatchUp.get(), oldScaled, "catch-up should have applied the old scaled font it fetched");
         Font newScaled = ThemeManager.getCurrentFont(Theme.FILE_TABLE_FONT);
