@@ -30,6 +30,7 @@ import javax.swing.plaf.UIResource;
 import javax.swing.plaf.metal.DefaultMetalTheme;
 import javax.swing.plaf.metal.MetalLookAndFeel;
 
+import org.testng.SkipException;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
@@ -113,8 +114,12 @@ public class UIScalingTest {
         // FlatLaf has already scaled its fonts by its own factor, so only the remaining ratio is applied
         float ratio = DISPLAY_SCALE <= userScaleFactor ? 1f : DISPLAY_SCALE / userScaleFactor;
         int expected = Math.round(baseline * ratio);
-        assertTrue(expected > baseline, "the environment must leave some scaling to apply: FlatLaf's user scale factor "
-                + userScaleFactor + " must be lower than the display scale " + DISPLAY_SCALE);
+        // FlatLaf derives its user scale factor from the host's default font, which cannot be pinned without making
+        // the display scale irrelevant (an explicit flatlaf.uiScale is used as is): on a host where it reaches the
+        // display scale there is nothing left to apply, and the first refresh could not be told from a no-op
+        if (expected <= baseline)
+            throw new SkipException("FlatLaf's user scale factor " + userScaleFactor + " leaves no scaling to apply "
+                    + "at the display scale " + DISPLAY_SCALE);
 
         UIScaling.scaleLookAndFeelFonts();
         Font first = UIManager.getFont("Label.font");
