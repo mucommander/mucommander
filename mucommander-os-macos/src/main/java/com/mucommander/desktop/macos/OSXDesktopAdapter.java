@@ -197,7 +197,7 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
             String destPath = destFile.getAbsolutePath();
             copyFileUserTags(sourcePath, destPath);
             copyFileTypeAndCreator(sourcePath, destPath);
-            XAttrUtils.copyTagColor(sourcePath, destPath);
+            copyFileTagColor(sourcePath, destPath);
             copyFileComment(sourcePath, destPath);
         }
     }
@@ -206,6 +206,10 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
         byte[] bytes = XAttrUtils.read(sourcePath, TAGS_PROPERTY_NAME);
         if (bytes != null)
             XAttrUtils.write(destPath, TAGS_PROPERTY_NAME, bytes);
+    }
+
+    private void copyFileTagColor(String sourcePath, String destPath) {
+        XAttrUtils.copyTagColor(sourcePath, destPath);
     }
 
     private void copyFileTypeAndCreator(String sourcePath, String destPath) {
