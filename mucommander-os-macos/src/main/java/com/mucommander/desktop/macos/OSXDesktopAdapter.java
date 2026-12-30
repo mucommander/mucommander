@@ -115,6 +115,10 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
     /** The key of the comment attribute in file metadata */
     public static final String COMMENT_PROPERTY_NAME = "com.apple.metadata:kMDItemFinderComment";
     public static final String TAGS_PROPERTY_NAME = "com.apple.metadata:_kMDItemUserTags";
+    private static final String FINDER_INFO = "com.apple.FinderInfo";
+    private static final int FINDER_INFO_LENGTH = 32;
+    private static final int COLOR_INDEX = 9;
+    private static final int COLOR_MASK = 0x0E;
 
     @Override
     public String toString() {
@@ -209,7 +213,15 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
     }
 
     private void copyFileTagColor(String sourcePath, String destPath) {
-        XAttrUtils.copyTagColor(sourcePath, destPath);
+        byte[] source = XAttrUtils.read(sourcePath, FINDER_INFO);
+        if (source == null || source.length != FINDER_INFO_LENGTH || (source[COLOR_INDEX] & COLOR_MASK) == 0)
+            return;
+
+        byte[] dest = XAttrUtils.read(destPath, FINDER_INFO);
+        if (dest == null || dest.length != FINDER_INFO_LENGTH)
+            dest = new byte[FINDER_INFO_LENGTH];
+        dest[COLOR_INDEX] = (byte) (dest[COLOR_INDEX] & ~COLOR_MASK | source[COLOR_INDEX] & COLOR_MASK);
+        XAttrUtils.write(destPath, FINDER_INFO, dest);
     }
 
     private void copyFileTypeAndCreator(String sourcePath, String destPath) {
