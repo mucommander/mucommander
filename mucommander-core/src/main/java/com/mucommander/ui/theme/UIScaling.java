@@ -42,9 +42,11 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Determines the factor by which UI elements whose size is chosen by muCommander (theme fonts,
@@ -436,6 +438,22 @@ public final class UIScaling {
     }
 
     /**
+     * Brings the remembered scaling of the look &amp; feel fonts back in line with the defaults that are in use, which
+     * hold the state of their own scaling.
+     * <p>
+     * {@link #resetLookAndFeelFontScaling()} is called before a look &amp; feel is installed, on the assumption that its
+     * new defaults replace the current ones. If the installation fails, the current defaults remain in use with their
+     * fonts already scaled: this must be called then, so that these fonts are not taken for unscaled and scaled a
+     * second time by {@link #scale(Font)}. After a successful installation the new defaults have not been scaled
+     * yet, which is the state that the reset has set already.
+     * </p>
+     */
+    public static void syncLookAndFeelFontScaling() {
+        Object state = UIManager.getLookAndFeelDefaults().get(FONTS_SCALED_KEY);
+        lookAndFeelFontsScaled = state instanceof FontScalingState && ((FontScalingState) state).appliedRatio != 1f;
+    }
+
+    /**
      * Scales all the fonts defined by the current look &amp; feel's UI defaults.
      * <p>
      * FlatLaf scales its fonts by its user scale factor. When the display scale exceeds that factor
@@ -455,6 +473,13 @@ public final class UIScaling {
         UIDefaults defaults = UIManager.getLookAndFeelDefaults();
         FontScalingState state = defaults.get(FONTS_SCALED_KEY) instanceof FontScalingState
                 ? (FontScalingState) defaults.get(FONTS_SCALED_KEY) : null;
+
+        // Fonts that the look & feel has replaced since they were scaled (e.g. GTK refreshing its own fonts when its
+        // theme or DPI change) are not scaled anymore: they become the original fonts that the scaling starts from,
+        // instead of being left as the look & feel set them because the ratio that was applied is still the right one
+        Set<Object> replacedFonts = state != null ? state.adoptReplacedFonts(defaults) : Set.of();
+        if (replacedFonts.contains("Label.font") && isGtkLookAndFeel())
+            state.gtkFontScaleFactor = UIScale.computeFontScaleFactor(state.originalFonts.get("Label.font"));
 
         float gtkFontScaleFactor = 1f;
         // Replacing the fonts makes FlatLaf recompute its user scale factor from them, so the factor
@@ -512,8 +537,8 @@ public final class UIScaling {
                     state.originalFonts.put(key, (Font) value);
             }
         }
-        else if (state.appliedRatio == scalingRatio) {
-            // The fonts are already scaled for this ratio
+        else if (state.appliedRatio == scalingRatio && replacedFonts.isEmpty()) {
+            // The fonts are already scaled for this ratio, and are still the ones that were scaled
             lookAndFeelFontsScaled = scalingRatio != 1f;
             SystemDefaultFont.refreshAll();
             return;
@@ -543,6 +568,7 @@ public final class UIScaling {
             else {
                 replacement = font;
             }
+            state.appliedFonts.put(original.getKey(), replacement);
 
             // Fonts are equal whether they are UI resources or not, which must still be set on the defaults
             Font current = defaults.getFont(original.getKey());
@@ -566,8 +592,14 @@ public final class UIScaling {
         /** The fonts as the look &amp; feel defined them, before any scaling, by key */
         final Map<Object, Font> originalFonts = new LinkedHashMap<>();
 
-        /** The scale factor of the GTK look &amp; feel's own fonts, as measured on the original fonts, 1 otherwise */
-        final float gtkFontScaleFactor;
+        /** The fonts that the scaling has set in the defaults, by key, to tell when the look &amp; feel replaces them */
+        final Map<Object, Font> appliedFonts = new LinkedHashMap<>();
+
+        /**
+         * The scale factor of the GTK look &amp; feel's own fonts, as measured on the original fonts, 1 otherwise. It is
+         * measured again when the look &amp; feel replaces them.
+         */
+        float gtkFontScaleFactor;
 
         /** The ratio the fonts of the defaults are currently scaled by, 1 if they are the original ones */
         float appliedRatio = 1f;
@@ -578,6 +610,30 @@ public final class UIScaling {
         FontScalingState(float gtkFontScaleFactor, float userScaleFactor) {
             this.gtkFontScaleFactor = gtkFontScaleFactor;
             this.userScaleFactor = userScaleFactor;
+        }
+
+        /**
+         * Takes the fonts that the look &amp; feel has replaced in the defaults since the scaling set them as the original
+         * fonts, which the scaling starts from. A font that is the one that was set is left alone, whether it is the
+         * same instance or an equal one.
+         *
+         * @return the keys of the fonts that were replaced, empty if none was
+         */
+        Set<Object> adoptReplacedFonts(UIDefaults defaults) {
+            Set<Object> replaced = new HashSet<>();
+            for (Map.Entry<Object, Font> applied : appliedFonts.entrySet()) {
+                Font current = defaults.getFont(applied.getKey());
+                if (current != null && !isSameFont(current, applied.getValue())) {
+                    originalFonts.put(applied.getKey(), current);
+                    replaced.add(applied.getKey());
+                }
+            }
+            return replaced;
+        }
+
+        /** Fonts are equal whether they are UI resources or not, which makes a difference for the scaling. */
+        private static boolean isSameFont(Font a, Font b) {
+            return a.equals(b) && (a instanceof UIResource) == (b instanceof UIResource);
         }
     }
 

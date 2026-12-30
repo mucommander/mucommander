@@ -404,6 +404,10 @@ public class WindowManager implements WindowListener, ConfigurationListener {
                     // Should be done better - to fall back to solid default LaF instead of current one.
                     UIManager.setLookAndFeel(currentLaF);
                 }
+            } finally {
+                // The font scaling was reset for the look & feel that was to be installed: when it could not be, the
+                // defaults that remain active have their fonts scaled already, which must not be scaled a second time
+                UIScaling.syncLookAndFeelFontScaling();
             }
 
             // Restores the contextual ClassLoader.

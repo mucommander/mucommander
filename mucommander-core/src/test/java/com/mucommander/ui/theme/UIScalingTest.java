@@ -203,7 +203,13 @@ public class UIScalingTest {
     public void testRetainedFlatLafIconFollowsScaleChange() throws Exception {
         System.clearProperty("flatlaf.uiScale");
         UIManager.setLookAndFeel(new FlatLightLaf());
-        MutableScaleDesktopAdapter adapter = new MutableScaleDesktopAdapter(1.5f);
+        // The effective scale is the larger of the display scale and FlatLaf's user scale, which comes from the host's
+        // default font and cannot be pinned without making the display scale irrelevant (an explicit flatlaf.uiScale
+        // is used as is): both display scales must exceed it, or the scale would not change as intended
+        float userScaleFactor = UIScale.getUserScaleFactor();
+        float scaleBefore = Math.max(1.5f, userScaleFactor + 0.5f);
+        float scaleAfter = scaleBefore + 0.5f;
+        MutableScaleDesktopAdapter adapter = new MutableScaleDesktopAdapter(scaleBefore);
         DesktopManager.registerAdapter(adapter);
         DesktopManager.init(false);
         UIScaling.resetLookAndFeelFontScaling();
@@ -211,19 +217,19 @@ public class UIScalingTest {
         Icon retained = UIScaling.scaleLookAndFeelIcon(UIManager.getIcon("OptionPane.informationIcon"));
 
         UIScaling.scaleLookAndFeelFonts();
-        assertEquals(UIScaling.getDisplayScaleFactor(), 1.5f);
-        assertEquals(UIScaling.getScaleFactor(), 1.5f);
+        assertEquals(UIScaling.getDisplayScaleFactor(), scaleBefore);
+        assertEquals(UIScaling.getScaleFactor(), scaleBefore);
         Icon freshBefore = UIScaling.scaleLookAndFeelIcon(UIManager.getIcon("OptionPane.informationIcon"));
         assertSameSize(retained, freshBefore);
         // The icons follow the scale, so their sizes at this scale are remembered for the comparison below
         int widthBefore = freshBefore.getIconWidth();
         int heightBefore = freshBefore.getIconHeight();
 
-        adapter.scaleFactor = 2f;
+        adapter.scaleFactor = scaleAfter;
         UIScaling.scaleLookAndFeelFonts();
         // Make sure that the change of the desktop's scale took effect, so that the comparison below is meaningful
-        assertEquals(UIScaling.getDisplayScaleFactor(), 2f);
-        assertEquals(UIScaling.getScaleFactor(), 2f);
+        assertEquals(UIScaling.getDisplayScaleFactor(), scaleAfter);
+        assertEquals(UIScaling.getScaleFactor(), scaleAfter);
         Icon freshAfter = UIScaling.scaleLookAndFeelIcon(UIManager.getIcon("OptionPane.informationIcon"));
         assertTrue(freshAfter.getIconWidth() > widthBefore,
                 "icon width " + freshAfter.getIconWidth() + " should exceed " + widthBefore);
@@ -258,6 +264,82 @@ public class UIScalingTest {
         assertEquals(UIScaling.getScaleFactor(), 2f);
 
         assertEquals(UIScaling.scale(retained).getSize(), 24);
+    }
+
+    /**
+     * The font scaling is reset before a look &amp; feel is installed. When the installation fails, the defaults that remain
+     * in use have their fonts scaled already: they must not be taken for unscaled and scaled a second time. After a
+     * successful installation, whose defaults are not scaled yet, the reset state must be kept.
+     */
+    @Test
+    public void testSyncingFontScalingAfterAFailedInstallationKeepsTheScaledFontsAsScaled() throws Exception {
+        System.clearProperty("flatlaf.uiScale");
+        UIManager.setLookAndFeel(new MetalLookAndFeel());
+        DesktopManager.registerAdapter(new FixedScaleDesktopAdapter());
+        DesktopManager.init(false);
+        UIScaling.resetLookAndFeelFontScaling();
+        UIScaling.scaleLookAndFeelFonts();
+        Font scaled = UIManager.getFont("Label.font");
+        assertTrue(scaled instanceof UIResource, "a look & feel font");
+        assertEquals(UIScaling.scale(scaled).getSize(), scaled.getSize(), "a scaled font is left as it is");
+
+        // What a look & feel switch does before installing the new one
+        UIScaling.resetLookAndFeelFontScaling();
+        assertTrue(UIScaling.scale(scaled).getSize() > scaled.getSize(),
+                "without the sync, the fonts that remain in use would be scaled a second time");
+
+        // The installation failed: the same defaults remain in use
+        UIScaling.syncLookAndFeelFontScaling();
+        assertEquals(UIScaling.scale(scaled).getSize(), scaled.getSize(), "the fonts in use are not scaled again");
+
+        // The installation succeeded: the new defaults are not scaled yet
+        UIScaling.resetLookAndFeelFontScaling();
+        UIManager.setLookAndFeel(new MetalLookAndFeel());
+        UIScaling.syncLookAndFeelFontScaling();
+        Font unscaled = UIManager.getFont("Label.font");
+        assertTrue(UIScaling.scale(unscaled).getSize() > unscaled.getSize(),
+                "the fonts of new defaults are scaled until their scaling has been applied");
+    }
+
+    /**
+     * A look &amp; feel may replace some of its fonts after they were scaled, e.g. GTK refreshing its own fonts when its
+     * theme or DPI change. The ratio that was applied is still the right one, but the replacements were not scaled by it:
+     * they must be, while the fonts that were not replaced must not be scaled a second time.
+     */
+    @Test
+    public void testFontsReplacedByTheLookAndFeelAreScaledAgain() throws Exception {
+        System.clearProperty("flatlaf.uiScale");
+        UIManager.setLookAndFeel(new MetalLookAndFeel());
+        DesktopManager.registerAdapter(new FixedScaleDesktopAdapter());
+        DesktopManager.init(false);
+        UIScaling.resetLookAndFeelFontScaling();
+        int labelSize = UIManager.getFont("Label.font").getSize();
+        int buttonSize = UIManager.getFont("Button.font").getSize();
+
+        UIScaling.scaleLookAndFeelFonts();
+        float scaleFactor = UIScaling.getScaleFactor();
+        int scaledButtonSize = Math.round(buttonSize * scaleFactor);
+        assertEquals(UIManager.getFont("Label.font").getSize(), Math.round(labelSize * scaleFactor), "first refresh");
+        assertEquals(UIManager.getFont("Button.font").getSize(), scaledButtonSize, "first refresh");
+
+        // Nothing was replaced: the fonts are left as they are rather than scaled again
+        UIScaling.scaleLookAndFeelFonts();
+        assertEquals(UIManager.getFont("Label.font").getSize(), Math.round(labelSize * scaleFactor), "second refresh");
+        assertEquals(UIManager.getFont("Button.font").getSize(), scaledButtonSize, "second refresh");
+
+        // The look & feel replaces one of its fonts, with a font that is not scaled
+        int replacementSize = labelSize + 2;
+        UIManager.getLookAndFeelDefaults().put("Label.font", new FontUIResource(Font.DIALOG, Font.PLAIN, replacementSize));
+        UIScaling.scaleLookAndFeelFonts();
+        assertEquals(UIManager.getFont("Label.font").getSize(), Math.round(replacementSize * scaleFactor),
+                "the replaced font is scaled by the ratio that is required");
+        assertEquals(UIManager.getFont("Button.font").getSize(), scaledButtonSize,
+                "the fonts that were not replaced are not scaled again");
+
+        // And the replacement is not scaled again either
+        UIScaling.scaleLookAndFeelFonts();
+        assertEquals(UIManager.getFont("Label.font").getSize(), Math.round(replacementSize * scaleFactor),
+                "the replacement is not scaled again");
     }
 
     private static void assertSameSize(Icon actual, Icon expected) {
