@@ -25,6 +25,7 @@ import javax.swing.plaf.basic.BasicSplitPaneUI;
 import java.awt.Dimension;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
 
 public class TerminalDividerLayoutTest {
@@ -74,6 +75,47 @@ public class TerminalDividerLayoutTest {
             int location = splitPane.getHeight() + 50;
             assertEquals(TerminalDividerLayout.restoredLocation(splitPane, location),
                     splitPane.getMaximumDividerLocation());
+        });
+    }
+
+    @Test
+    public void testHiddenTerminalStaysHiddenAfterResize() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var splitPane = createSplitPane();
+            splitPane.setSize(400, 800);
+            splitPane.doLayout();
+            int location = splitPane.getMaximumDividerLocation();
+            assertTrue(location < TerminalDividerLayout.collapsedLocation(splitPane));
+            assertFalse(TerminalDividerLayout.visibleAfterDividerChange(
+                    splitPane, location, false, false));
+        });
+    }
+
+    @Test
+    public void testUserDragReopensHiddenTerminal() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var splitPane = createSplitPane();
+            assertTrue(TerminalDividerLayout.visibleAfterDividerChange(
+                    splitPane, 250, false, true));
+        });
+    }
+
+    @Test
+    public void testUserDragCanStillCollapseVisibleTerminal() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var splitPane = createSplitPane();
+            int location = TerminalDividerLayout.collapsedLocation(splitPane);
+            assertFalse(TerminalDividerLayout.visibleAfterDividerChange(
+                    splitPane, location, true, true));
+        });
+    }
+
+    @Test
+    public void testVisibleTerminalRemainsVisibleAfterLayoutChange() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var splitPane = createSplitPane();
+            assertTrue(TerminalDividerLayout.visibleAfterDividerChange(
+                    splitPane, 250, true, false));
         });
     }
 

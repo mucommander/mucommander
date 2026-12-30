@@ -30,6 +30,12 @@ final class TerminalDividerLayout {
                 ? dividerLocation : splitPane.getMaximumDividerLocation();
     }
 
+    static boolean visibleAfterDividerChange(
+            JSplitPane splitPane, int location, boolean wasVisible, boolean userDragged) {
+        // Layout changes alone must not undo an explicit hide.
+        return (wasVisible || userDragged) && location >= 0 && location < collapsedLocation(splitPane);
+    }
+
     static int collapsedLocation(JSplitPane splitPane) {
         return splitPane.getHeight() - splitPane.getInsets().bottom - splitPane.getDividerSize();
     }

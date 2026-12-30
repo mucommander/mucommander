@@ -349,9 +349,45 @@ public class TerminalIntegration implements ThemeListener {
             BasicSplitPaneUI splitUI = ((BasicSplitPaneUI) splitPane.getUI());
             splitPane.setToolTipText(tooltip);
 
-            splitUI.getDivider().addMouseListener(new MouseAdapter() {
+            MouseAdapter dividerListener = new MouseAdapter() {
 
                 Timer tooltipTimer;
+                private int dragStartLocation;
+                private boolean visibleAtDragStart;
+                private boolean dividerDragged;
+
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    if (SwingUtilities.isLeftMouseButton(e)) {
+                        dragStartLocation = splitPane.getDividerLocation();
+                        visibleAtDragStart = terminalVisible;
+                        dividerDragged = false;
+                    }
+                }
+
+                @Override
+                public void mouseDragged(MouseEvent e) {
+                    if (SwingUtilities.isLeftMouseButton(e)) {
+                        dividerDragged = true;
+                    }
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    if (!SwingUtilities.isLeftMouseButton(e) || !dividerDragged) {
+                        return;
+                    }
+                    dividerDragged = false;
+                    int start = dragStartLocation;
+                    boolean wasVisible = visibleAtDragStart;
+                    // The UI can commit a non-continuous drag on release.
+                    SwingUtilities.invokeLater(() -> {
+                        int location = splitPane.getDividerLocation();
+                        if (wasVisible || location != start) {
+                            updateTerminalDividerState(location, true);
+                        }
+                    });
+                }
 
                 public void mouseClicked(MouseEvent e) {
                     SwingUtilities.invokeLater(action);
@@ -383,7 +419,9 @@ public class TerminalIntegration implements ThemeListener {
                         tooltipTimer = null;
                     }
                 }
-            });
+            };
+            splitUI.getDivider().addMouseListener(dividerListener);
+            splitUI.getDivider().addMouseMotionListener(dividerListener);
         } catch (Exception e) {
             LOGGER.error("Problem running reflection on vertical split pane: {}", e.getMessage(), e);
         }
@@ -419,21 +457,27 @@ public class TerminalIntegration implements ThemeListener {
 
         verticalSplitPane.addPropertyChangeListener(
                 JSplitPane.DIVIDER_LOCATION_PROPERTY,
-                e -> {
-                    if (terminal != null) {
-                        var location = (Integer) e.getNewValue();
-                        // The maximum divider location reserves the terminal's minimum
-                        // size; it is not necessarily the fully collapsed position.
-                        int collapsedLocation = TerminalDividerLayout.collapsedLocation(verticalSplitPane);
-                        terminalVisible = location >= 0 && location < collapsedLocation;
-                        if (location > verticalSplitPane.getMaximumDividerLocation() * TREAT_AS_MAXIMIZED) {
-                            lastMinDividerLocation = location;
-                            setTerminalMaximized(false);
-                        } else {
-                            lastMaxDividerLocation = location;
-                            setTerminalMaximized(true);
-                        }
-                    }
-                });
+                e -> updateTerminalDividerState((Integer) e.getNewValue(), false));
+    }
+
+    private void updateTerminalDividerState(int location, boolean userDragged) {
+        if (terminal == null) {
+            return;
+        }
+
+        boolean wasVisible = terminalVisible;
+        terminalVisible = TerminalDividerLayout.visibleAfterDividerChange(
+                verticalSplitPane, location, wasVisible, userDragged);
+        // Keep the explicit hidden toggle state and saved positions on layout changes.
+        if (!wasVisible && !userDragged) {
+            return;
+        }
+        if (location > verticalSplitPane.getMaximumDividerLocation() * TREAT_AS_MAXIMIZED) {
+            lastMinDividerLocation = location;
+            setTerminalMaximized(false);
+        } else {
+            lastMaxDividerLocation = location;
+            setTerminalMaximized(true);
+        }
     }
 }
