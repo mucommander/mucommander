@@ -17,6 +17,10 @@
 
 test.useTestNG()
 
+if (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('mac')) {
+    test.jvmArgs '--add-exports=java.desktop/sun.awt.image=ALL-UNNAMED'
+}
+
 repositories.mavenCentral()
 
 dependencies {
@@ -38,6 +42,7 @@ dependencies {
 
     // Use JUnit test framework
     testImplementation 'org.testng:testng:7.11.0'
+    testImplementation 'ch.qos.logback:logback-classic:1.5.37'
 }
 
 // Note: macOS module uses non-modular dd-plist library

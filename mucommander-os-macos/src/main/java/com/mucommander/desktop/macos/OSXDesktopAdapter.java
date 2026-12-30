@@ -137,6 +137,7 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
 
             // Lets the preferences change the appearance without a restart
             AquaDarkMode.setNativeAppearanceApplier(MacAppearance::apply);
+            AquaDarkMode.setAppearanceRefreshHook(AquaImageCache::flush);
             if (OsVersion.MAC_OS_10_14.isCurrentOrHigher()) {
                 AquaDarkMode.registerSystemAppearanceListener();
             }

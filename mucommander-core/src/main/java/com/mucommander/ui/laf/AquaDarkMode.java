@@ -70,6 +70,9 @@ public final class AquaDarkMode {
     /** Changes the appearance of the whole application natively; registered by the macOS module. */
     private static volatile Predicate<AppearanceMode> nativeApplier;
 
+    /** Platform-specific work to perform on the event dispatch thread before refreshing the UI. */
+    private static volatile Runnable appearanceRefreshHook;
+
     private static volatile SystemThemeDetector systemThemeDetector;
 
     private static volatile boolean runtimeDark;
@@ -177,6 +180,15 @@ public final class AquaDarkMode {
      */
     public static void setNativeAppearanceApplier(Predicate<AppearanceMode> applier) {
         nativeApplier = applier;
+    }
+
+    /**
+     * Registers optional platform-specific work to run after an appearance change and before the UI is refreshed.
+     *
+     * @param hook work to run on the Swing event dispatch thread, or {@code null} to remove it
+     */
+    public static void setAppearanceRefreshHook(Runnable hook) {
+        appearanceRefreshHook = hook;
     }
 
     /**
@@ -355,6 +367,14 @@ public final class AquaDarkMode {
 
     private static void refreshOnEventThread() {
         SwingUtilities.invokeLater(() -> {
+            Runnable hook = appearanceRefreshHook;
+            if (hook != null) {
+                try {
+                    hook.run();
+                } catch (RuntimeException | LinkageError e) {
+                    LOGGER.warn("Could not prepare the UI for the appearance change", e);
+                }
+            }
             install();
             if (java.awt.Window.getWindows().length > 0) {
                 WindowManager.applySystemAppearance();
