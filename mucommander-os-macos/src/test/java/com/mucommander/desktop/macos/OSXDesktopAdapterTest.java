@@ -81,13 +81,7 @@ public class OSXDesktopAdapterTest {
     }
 
     private void copyTagColor() {
-        try {
-            var method = OSXDesktopAdapter.class.getDeclaredMethod("copyFileTagColor", String.class, String.class);
-            method.setAccessible(true);
-            method.invoke(new OSXDesktopAdapter(), source.toString(), dest.toString());
-        } catch (ReflectiveOperationException e) {
-            throw new RuntimeException(e);
-        }
+        new OSXDesktopAdapter().copyFileTagColor(source.toString(), dest.toString());
     }
 
     private static void writeFinderInfo(Path file, int flags) {
