@@ -48,6 +48,7 @@ Improvements:
 - Entering a non-browsable file path into the location bar now selects the file in its parent folder instead of triggering a download.
 - S3 directories that are created by other tools and have no placeholder object can be opened.
 - After selecting a bookmark from the drive menu, focus now moves to the folder’s file table.
+- macOS: Copying files now also copies the Finder tag color on older macOS versions where the color is not stored as a user tag.
 
 Localization:
 - Added Afrikaans.
