@@ -343,12 +343,17 @@ public class AquaDarkModeTest {
         AquaDarkMode.setExplicitOverride(false);
         AquaDarkMode.setNativeAppearanceApplier(mode -> mode == AppearanceMode.DARK);
         try {
-            Consumer<Runnable> restore = AquaDarkMode.captureAppearance();
+            Consumer<Consumer<Boolean>> restore = AquaDarkMode.captureAppearance();
             applyAndWait(AppearanceMode.DARK);
 
             CountDownLatch completed = new CountDownLatch(1);
-            restore.accept(completed::countDown);
+            AtomicBoolean failureOnEdt = new AtomicBoolean();
+            restore.accept(restored -> {
+                failureOnEdt.set(!restored && SwingUtilities.isEventDispatchThread());
+                completed.countDown();
+            });
             assertTrue(completed.await(5, TimeUnit.SECONDS));
+            assertTrue(failureOnEdt.get());
             assertTrue(AquaDarkMode.isDarkAppearance());
             assertTrue(AquaDarkMode.isCommittedDarkAppearance());
         } finally {

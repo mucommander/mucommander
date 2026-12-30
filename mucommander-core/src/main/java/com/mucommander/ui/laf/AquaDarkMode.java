@@ -229,10 +229,10 @@ public final class AquaDarkMode {
     /**
      * Captures the current appearance, so that later runtime changes can be reverted.
      *
-     * @return a task that drops the pending changes, restores the captured appearance and then runs the given callback
-     * on the Swing event dispatch thread
+     * @return a task that drops pending changes, restores the captured appearance and reports whether restoration
+     * succeeded to the given callback on the Swing event dispatch thread
      */
-    public static Consumer<Runnable> captureAppearance() {
+    public static Consumer<Consumer<Boolean>> captureAppearance() {
         AppearanceMode mode = followsSystem ? AppearanceMode.SYSTEM
                 : committedDark ? AppearanceMode.DARK : AppearanceMode.LIGHT;
         boolean mapped = mapLookAndFeel;
@@ -243,7 +243,8 @@ public final class AquaDarkMode {
                 boolean previousRuntimeDark = runtimeDark;
                 followsSystem = mode == AppearanceMode.SYSTEM;
                 runtimeDark = mode == AppearanceMode.DARK || (followsSystem && osIsDark());
-                if (applyNativeAppearance(mode)) {
+                boolean restored = applyNativeAppearance(mode);
+                if (restored) {
                     committedDark = runtimeDark;
                     mapLookAndFeel = mapped;
                     refreshOnEventThread();
@@ -252,7 +253,7 @@ public final class AquaDarkMode {
                     followsSystem = previousFollowsSystem;
                     runtimeDark = previousRuntimeDark;
                 }
-                SwingUtilities.invokeLater(afterRestore);
+                SwingUtilities.invokeLater(() -> afterRestore.accept(restored));
             });
         };
     }

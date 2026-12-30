@@ -10,13 +10,19 @@ package com.mucommander.ui.dialog.startup;
 
 import static org.testng.Assert.*;
 
+import java.awt.AWTEvent;
 import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
+import java.awt.Window;
+import java.awt.event.AWTEventListener;
+import java.awt.event.WindowEvent;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.ResourceBundle;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import javax.swing.JButton;
@@ -95,6 +101,45 @@ public class InitialSetupDialogTest {
     }
 
     @Test
+    public void confirmationSurvivesClosingWhileAppearanceIsPending() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.setPreferences(METAL, "light");
+            CountDownLatch entered = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            AquaDarkMode.setNativeAppearanceApplier(mode -> {
+                entered.countDown();
+                try {
+                    return release.await(TIMEOUT, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            });
+            try {
+                fixture.open();
+                onEdt(() -> {
+                    fixture.selectFamily(FLAT);
+                    fixture.appearance().setSelectedItem(AppearanceMode.DARK);
+                });
+                assertTrue(entered.await(TIMEOUT, TimeUnit.SECONDS), "appearance preview did not start");
+                onEdt(() -> {
+                    fixture.ok().doClick();
+                    fixture.dialog.dispose();
+                    fixture.assertPreferences(METAL, "light");
+                });
+            } finally {
+                release.countDown();
+            }
+            awaitAppearanceQueue();
+            onEdt(() -> {
+                fixture.assertPreferences(FLAT, "dark");
+                assertEquals(UIManager.getLookAndFeel().getClass().getName(), FLAT_DARK);
+                assertTrue(AquaDarkMode.isCommittedDarkAppearance());
+            });
+        }
+    }
+
+    @Test
     public void legacyAppearanceIsNotWrittenByUnrelatedConfirmation() throws Exception {
         try (Fixture fixture = new Fixture()) {
             fixture.setPreferences(FLAT_DARK, null);
@@ -166,6 +211,42 @@ public class InitialSetupDialogTest {
             });
             awaitAppearanceQueue();
             onEdt(() -> assertEquals(UIManager.getLookAndFeel().getClass().getName(), INTELLIJ));
+        }
+    }
+
+    @Test
+    public void failedRestorationWarnsAfterDialogCloses() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.setPreferences(METAL, "light");
+            AquaDarkMode.setNativeAppearanceApplier(mode -> mode == AppearanceMode.DARK);
+            fixture.open();
+            onEdt(() -> {
+                fixture.selectFamily(FLAT);
+                fixture.appearance().setSelectedItem(AppearanceMode.DARK);
+            });
+            awaitAppearanceQueue();
+            CountDownLatch warningShown = new CountDownLatch(1);
+            AtomicBoolean ownedByMainWindow = new AtomicBoolean();
+            AWTEventListener listener = event -> {
+                if (event.getID() == WindowEvent.WINDOW_OPENED) {
+                    Window warning = ((WindowEvent) event).getWindow();
+                    ownedByMainWindow.set(warning.getOwner() == fixture.dialog.getOwner());
+                    warningShown.countDown();
+                    SwingUtilities.invokeLater(warning::dispose);
+                }
+            };
+            Toolkit.getDefaultToolkit().addAWTEventListener(listener, AWTEvent.WINDOW_EVENT_MASK);
+            try {
+                onEdt(fixture.dialog::dispose);
+                assertTrue(warningShown.await(TIMEOUT, TimeUnit.SECONDS), "restoration warning was not shown");
+                awaitAppearanceQueue();
+                assertTrue(ownedByMainWindow.get());
+                assertTrue(AquaDarkMode.isCommittedDarkAppearance());
+                onEdt(() -> fixture.assertPreferences(METAL, "light"));
+            } finally {
+                Toolkit.getDefaultToolkit().removeAWTEventListener(listener);
+                AquaDarkMode.setNativeAppearanceApplier(mode -> true);
+            }
         }
     }
 

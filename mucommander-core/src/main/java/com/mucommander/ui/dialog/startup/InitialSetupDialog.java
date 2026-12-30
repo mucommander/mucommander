@@ -72,9 +72,10 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
 
     /** Appearance in use when the dialog was opened, restored if it is closed without confirmation. */
     private String runtimeLookAndFeel;
-    private Consumer<Runnable> restoreAppearance;
+    private Consumer<Consumer<Boolean>> restoreAppearance;
     private boolean lookAndFeelPreviewed;
     private boolean closed;
+    private boolean accepted;
     private boolean restartWarningShown;
     private Runnable deferredConfirmation;
 
@@ -261,6 +262,7 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
                             ((AppearanceMode) appearanceComboBox.getSelectedItem()).toString());
                 }
             };
+            accepted = true;
             AquaDarkMode.runAfterPendingAppearanceChanges(
                     () -> SwingUtilities.invokeLater(() -> confirm(save)));
         }
@@ -272,7 +274,7 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
             deferredConfirmation = () -> confirm(save);
             return;
         }
-        if (closed) {
+        if (closed && !accepted) {
             return;
         }
         save.run();
@@ -285,7 +287,9 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
     public void dispose() {
         if (!closed) {
             closed = true;
-            revertPreview();
+            if (!accepted) {
+                revertPreview();
+            }
         }
         super.dispose();
     }
@@ -307,7 +311,13 @@ public class InitialSetupDialog extends FocusDialog implements ActionListener {
             manager.endLookAndFeelPreview();
         };
         if (appearancePreviewed) {
-            restoreAppearance.accept(restoreLookAndFeel);
+            restoreAppearance.accept(restored -> {
+                restoreLookAndFeel.run();
+                if (!restored) {
+                    InformationDialog.showWarningDialog(getOwner(),
+                            Translator.get("prefs_dialog.appearance_mode.restart"));
+                }
+            });
         } else {
             restoreLookAndFeel.run();
         }
