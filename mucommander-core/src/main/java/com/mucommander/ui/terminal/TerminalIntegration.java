@@ -199,7 +199,7 @@ public class TerminalIntegration implements ThemeListener {
             int minimum = verticalSplitPane.getMinimumDividerLocation();
             int maximum = verticalSplitPane.getMaximumDividerLocation();
             if (dividerLocation >= 0 && maximum >= minimum) {
-                int location = Math.max(minimum, Math.min(maximum, dividerLocation));
+                int location = TerminalDividerLayout.restoredLocation(verticalSplitPane, dividerLocation);
                 verticalSplitPane.setDividerLocation(location);
                 if (maximized) {
                     lastMaxDividerLocation = location;
@@ -216,8 +216,6 @@ public class TerminalIntegration implements ThemeListener {
             }
         });
     }
-
-
 
     private KeyAdapter termCloseKeyHandler() {
         return new KeyAdapter() {
@@ -426,8 +424,7 @@ public class TerminalIntegration implements ThemeListener {
                         var location = (Integer) e.getNewValue();
                         // The maximum divider location reserves the terminal's minimum
                         // size; it is not necessarily the fully collapsed position.
-                        int collapsedLocation = verticalSplitPane.getHeight()
-                                - verticalSplitPane.getInsets().bottom - verticalSplitPane.getDividerSize();
+                        int collapsedLocation = TerminalDividerLayout.collapsedLocation(verticalSplitPane);
                         terminalVisible = location >= 0 && location < collapsedLocation;
                         if (location > verticalSplitPane.getMaximumDividerLocation() * TREAT_AS_MAXIMIZED) {
                             lastMinDividerLocation = location;
