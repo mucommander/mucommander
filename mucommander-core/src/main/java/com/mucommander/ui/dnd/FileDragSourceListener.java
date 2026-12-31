@@ -189,6 +189,12 @@ public class FileDragSourceListener implements DragGestureListener, DragSourceLi
         if ((fileTable = folderPanel.getFileTable()) != null &&
                 (model = fileTable.getSelectionModel()) != null) {
             model.setValueIsAdjusting(false);
+            // The native drag swallows the MOUSE_RELEASED event that normally stops Swing's Autoscroller. If the drag
+            // left the visible part of the table, the Autoscroller would keep on sending drag events to the table, thus
+            // changing the selected row. Disabling autoscrolls stops it; it has to be re-enabled right away as JTable
+            // also relies on it to scroll to the selected row.
+            fileTable.setAutoscrolls(false);
+            fileTable.setAutoscrolls(true);
             fileTable.repaint();
         }
     }
