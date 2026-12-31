@@ -29,6 +29,9 @@ import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JPopupMenu;
 import javax.swing.JToolBar;
+import javax.swing.UIManager;
+import javax.swing.plaf.InsetsUIResource;
+import javax.swing.plaf.UIResource;
 
 import com.mucommander.commons.conf.ConfigurationEvent;
 import com.mucommander.commons.conf.ConfigurationListener;
@@ -49,7 +52,10 @@ import com.mucommander.ui.action.impl.OpenLocationAction;
 import com.mucommander.ui.button.NonFocusableButton;
 import com.mucommander.ui.button.PopupButton;
 import com.mucommander.ui.icon.IconManager;
+import com.mucommander.ui.laf.AquaDarkMode;
 import com.mucommander.ui.main.MainFrame;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * This class is the icon toolbar attached to a MainFrame, triggering events when buttons are clicked.
@@ -57,6 +63,8 @@ import com.mucommander.ui.main.MainFrame;
  * @author Maxence Bernard, Arik Hadas
  */
 public class ToolBar extends JToolBar implements ConfigurationListener, MouseListener, ToolBarAttributesListener {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(ToolBar.class);
 
     private MainFrame mainFrame;
 
@@ -193,7 +201,65 @@ public class ToolBar extends JToolBar implements ConfigurationListener, MouseLis
         button.setIcon(icon);
     }
 
-    
+    /**
+     * Keeps toolbar buttons from shrinking after a UI refresh: Aqua can lose segmented button borders,
+     * while Nimbus switches to smaller toolbar-specific insets.
+     */
+    public static void restoreButtonAppearance(JToolBar toolbar) {
+        if (toolbar == null)
+            return;
+
+        // Compare names to avoid loading Nimbus into memory and the associated CPU overhead when it is not used.
+        if ("javax.swing.plaf.nimbus.NimbusLookAndFeel".equals(UIManager.getLookAndFeel().getClass().getName())) {
+            restoreNimbusButtonInsets(toolbar);
+        } else if (AquaDarkMode.isAquaLookAndFeel()) {
+            restoreAquaButtonBorders(toolbar);
+        }
+    }
+
+    private static void restoreAquaButtonBorders(JToolBar toolbar) {
+        for (Component component : toolbar.getComponents()) {
+            if (component instanceof JButton) {
+                JButton button = (JButton) component;
+                Object type = button.getClientProperty("JButton.buttonType");
+                if ("segmentedTextured".equals(type)) {
+                    // Aqua removes the border during UI refresh but does not restore it for
+                    // segmentedTextured. Changing the type makes it use the segment position again.
+                    button.putClientProperty("JButton.buttonType", null);
+                    button.putClientProperty("JButton.buttonType", type);
+                }
+            }
+        }
+    }
+
+    private static void restoreNimbusButtonInsets(JToolBar toolbar) {
+        Insets normalInsets = UIManager.getInsets("Button.contentMargins");
+        if (normalInsets == null) {
+            LOGGER.warn("Cannot restore Nimbus toolbar button sizing: Button.contentMargins is not defined");
+            return;
+        }
+
+        for (Component component : toolbar.getComponents()) {
+            if (component instanceof JButton) {
+                JButton button = (JButton) component;
+                Insets margin = button.getMargin();
+                if (margin != null && !(margin instanceof UIResource))
+                    continue;
+
+                // Nimbus switches from Button to ToolBar:Button insets during UI refresh.
+                // Compensate with UIResource margins so a later L&F change can replace them.
+                Insets insets = button.getInsets();
+                int top = margin == null ? 0 : margin.top;
+                int left = margin == null ? 0 : margin.left;
+                int bottom = margin == null ? 0 : margin.bottom;
+                int right = margin == null ? 0 : margin.right;
+                button.setMargin(new InsetsUIResource(normalInsets.top - insets.top + top,
+                        normalInsets.left - insets.left + left, normalInsets.bottom - insets.bottom + bottom,
+                        normalInsets.right - insets.right + right));
+            }
+        }
+    }
+
 
     ///////////////////////////////////
     // ConfigurationListener methods //

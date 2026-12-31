@@ -30,6 +30,7 @@ import com.mucommander.preload.PreloadedJFrame;
 import com.mucommander.ui.laf.AquaDarkMode;
 import com.mucommander.ui.main.commandbar.CommandBar;
 import com.mucommander.ui.main.frame.MainFrameBuilder;
+import com.mucommander.ui.main.toolbar.ToolBar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -298,6 +299,9 @@ public class WindowManager implements WindowListener, ConfigurationListener {
         }
         for (java.awt.Window window : java.awt.Window.getWindows()) {
             SwingUtilities.updateComponentTreeUI(window);
+        }
+        if (windowManager != null) {
+            windowManager.mainFrames.forEach(frame -> ToolBar.restoreButtonAppearance(frame.getToolBar()));
         }
     }
 
