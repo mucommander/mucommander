@@ -26,10 +26,11 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.KeyboardFocusManager;
 import java.awt.Point;
-import java.awt.dnd.DropTarget;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseAdapter;
 import java.util.HashSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
@@ -38,6 +39,7 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 
+import com.mucommander.ui.action.MuAction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -50,13 +52,14 @@ import com.mucommander.core.ChangeFolderThread;
 import com.mucommander.core.LocalLocationHistory;
 import com.mucommander.core.LocationChanger;
 import com.mucommander.desktop.ActionType;
+import com.mucommander.core.desktop.DesktopManager;
 import com.mucommander.preload.PreloadedJFrame;
 import com.mucommander.ui.action.ActionKeymap;
 import com.mucommander.ui.action.ActionManager;
 import com.mucommander.ui.action.impl.FocusNextAction;
 import com.mucommander.ui.action.impl.FocusPreviousAction;
 import com.mucommander.ui.dnd.FileDragSourceListener;
-import com.mucommander.ui.dnd.FileDropTargetListener;
+import com.mucommander.ui.dnd.FileDropTransferHandler;
 import com.mucommander.ui.event.LocationManager;
 import com.mucommander.ui.main.quicklist.BookmarksQL;
 import com.mucommander.ui.main.quicklist.ParentFoldersQL;
@@ -166,10 +169,14 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
             disableCtrlFocusTraversalKeys(locationTextField);
             registerCycleThruFolderPanelAction(locationTextField);
 
-            // Allow the location field to change the current directory when a file/folder is dropped on it
-            FileDropTargetListener dropTargetListener = new FileDropTargetListener(this, true);
-            new DropTarget(locationTextField, dropTargetListener);
-            new DropTarget(driveButton, dropTargetListener);
+            // Allow the location field to change the current directory when a file/folder is dropped on it.
+            // Preserve the field's original (LAF-installed) TransferHandler as a fallback so that
+            // keyboard-triggered clipboard cut/copy/paste - which also goes through TransferHandler -
+            // keeps working; otherwise replacing it outright would silently break text paste into the
+            // location bar.
+            locationTextField.setTransferHandler(
+                    new FileDropTransferHandler(this, true, locationTextField.getTransferHandler()));
+            driveButton.setTransferHandler(new FileDropTransferHandler(this, true));
             locationTextField.addFocusListener(this);
         }).start();
 
@@ -231,6 +238,29 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
         // Enable drag support on the FileTable
         this.fileDragSourceListener = new FileDragSourceListener(this);
         fileDragSourceListener.enableDrag(fileTable);
+        fileTable.getParent().addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if(mainFrame.getNoEventsMode()){
+                    return;
+                }
+
+                if(DesktopManager.isForwardMouseButton(e)){
+                    focusTable();
+                    MuAction actionForward = ActionManager.getActionInstance(ActionType.GoForward, mainFrame);
+                    if (actionForward.isEnabled()){
+                        actionForward.performAction();
+                    }
+                }
+                else if(DesktopManager.isBackMouseButton(e)){
+                    focusTable();
+                    MuAction actionBack = ActionManager.getActionInstance(ActionType.GoBack, mainFrame);
+                    if (actionBack.isEnabled()){
+                        actionBack.performAction();
+                    }
+                }
+            }
+        });
     }
 
 
@@ -275,6 +305,12 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
         return this.fileDragSourceListener;
     }
 
+    public void focusTable() {
+        if (mainFrame.getActivePanel() != this) {
+            mainFrame.setActiveTable(fileTable);
+        }
+        fileTable.requestFocus();
+    }
 
     /**
      * Returns the MainFrame that contains this panel.

@@ -23,7 +23,7 @@ import com.mucommander.commons.util.ui.dialog.FocusDialog;
 import com.mucommander.commons.util.ui.layout.FluentPanel;
 import com.mucommander.core.desktop.DesktopManager;
 import com.mucommander.desktop.ActionType;
-import com.mucommander.text.Translator;
+import com.mucommander.translator.Translator;
 import com.mucommander.ui.action.ActionProperties;
 import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.main.MainFrame;
@@ -188,6 +188,7 @@ public class AboutDialog extends FocusDialog implements ActionListener {
             insertDetailedUrl(doc, "JediTerm", "LGPL and Apache License", "https://github.com/JetBrains/jediterm");
             insertDetailedUrl(doc, "JmDNS", "LGPL", "http://jmdns.sourceforge.net");
             insertDetailedUrl(doc, "JNA", "LGPL", "http://jna.dev.java.net");
+            insertDetailedUrl(doc, "jSystemThemeDetector", "Apache License 2.0", "https://github.com/Dansoftowner/jSystemThemeDetector");
             insertDetailedUrl(doc, "JUnRar", "Freeware", "http://sourceforge.net/projects/java-unrar");
             insertDetailedUrl(doc, "Yanfs", "BSD", "http://yanfs.dev.java.net");
             insertDetailedUrl(doc, "JCommander", "Apache License", "http://jcommander.org");

@@ -32,7 +32,7 @@ import com.mucommander.commons.io.StreamUtils;
 import com.mucommander.job.FileCollisionChecker;
 import com.mucommander.job.FileJobAction;
 import com.mucommander.job.FileJobState;
-import com.mucommander.text.Translator;
+import com.mucommander.translator.Translator;
 import com.mucommander.ui.dialog.DialogAction;
 import com.mucommander.ui.dialog.file.FileCollisionDialog;
 import com.mucommander.ui.dialog.file.ProgressDialog;
@@ -41,6 +41,7 @@ import com.mucommander.ui.main.MainFrame;
 
 /**
  * This FileJob is responsible for compressing a set of files into an archive file.
+ * Entry names are relative to the source folder, including when it is a filesystem root.
  *
  * @author Maxence Bernard
  */
@@ -50,8 +51,8 @@ public class ArchiveJob extends TransferFileJob {
     /** Destination archive file */
     private AbstractFile destFile;
 
-    /** Base destination folder's path */
-    private String baseFolderPath;
+    /** Length of the source path including its trailing separator. */
+    private final int baseFolderPathLength;
 
     /** Archiver instance that does the actual archiving */
     private Archiver archiver;
@@ -61,19 +62,35 @@ public class ArchiveJob extends TransferFileJob {
 	
     /** Optional archive comment */
     private String archiveComment;
+
+    /** Optional password used to encrypt the archive's entries */
+    private String archivePassword;
 	
     /** Lock to avoid Archiver.close() to be called while data is being written */
     private final Object ioLock = new Object();
 
 
     public ArchiveJob(ProgressDialog progressDialog, MainFrame mainFrame, FileSet files, AbstractFile destFile, int archiveFormat, String archiveComment) {
+        this(progressDialog, mainFrame, files, destFile, archiveFormat, archiveComment, null);
+    }
+
+    /**
+     * Creates a new job that packs the given files into an archive, optionally encrypting its entries.
+     *
+     * @param archivePassword password used to encrypt the archive's entries, <code>null</code> or empty for no
+     * encryption. Must be <code>null</code> for formats that don't support encryption, see
+     * {@link Archiver#formatSupportsPassword(int)}.
+     */
+    public ArchiveJob(ProgressDialog progressDialog, MainFrame mainFrame, FileSet files, AbstractFile destFile, int archiveFormat, String archiveComment, String archivePassword) {
         super(progressDialog, mainFrame, files);
 		
         this.destFile = destFile;
         this.archiveFormat = archiveFormat;
         this.archiveComment = archiveComment;
+        this.archivePassword = archivePassword;
 
-        this.baseFolderPath = getBaseSourceFolder().getAbsolutePath(false);
+        // A filesystem root already ends in a separator.
+        this.baseFolderPathLength = getBaseSourceFolder().getAbsolutePath(true).length();
     }
 
 
@@ -81,13 +98,16 @@ public class ArchiveJob extends TransferFileJob {
     // TransferFileJob implementation //
     ////////////////////////////////////
 
+    String getEntryRelativePath(AbstractFile file) {
+        return file.getAbsolutePath(false).substring(baseFolderPathLength);
+    }
+
     @Override
     protected boolean processFile(AbstractFile file, Object recurseParams) {
         if (getState() == FileJobState.INTERRUPTED)
             return false;
 
-        String filePath = file.getAbsolutePath(false);
-        String entryRelativePath = filePath.substring(baseFolderPath.length()+1, filePath.length());
+        String entryRelativePath = getEntryRelativePath(file);
 
         // Process current file
         do {		// Loop for retry
@@ -185,7 +205,7 @@ public class ArchiveJob extends TransferFileJob {
         do {
             try {
                 // Tries to get an Archiver instance.
-                this.archiver = Archiver.getArchiver(destFile, archiveFormat);
+                this.archiver = Archiver.getArchiver(destFile, archiveFormat, archivePassword);
                 this.archiver.setComment(archiveComment);
 
                 break;

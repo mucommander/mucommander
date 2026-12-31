@@ -56,14 +56,15 @@ import com.mucommander.commons.file.protocol.FileProtocols;
 import com.mucommander.commons.file.protocol.local.LocalFile;
 import com.mucommander.commons.file.protocol.search.SearchFile;
 import com.mucommander.commons.runtime.OsFamily;
+import com.mucommander.commons.util.ui.helper.FocusRequester;
 import com.mucommander.commons.util.ui.helper.MnemonicHelper;
 import com.mucommander.conf.MuConfigurations;
 import com.mucommander.conf.MuPreference;
 import com.mucommander.conf.MuPreferences;
-import com.mucommander.osgi.BrowsableItemsMenuServiceTracker;
+import com.mucommander.module.BrowsableMenuItemsLoader;
 import com.mucommander.protocol.ui.ProtocolPanelProvider;
 import com.mucommander.protocol.ui.ServerPanel;
-import com.mucommander.text.Translator;
+import com.mucommander.translator.Translator;
 import com.mucommander.ui.action.MuAction;
 import com.mucommander.ui.action.impl.OpenLocationAction;
 import com.mucommander.ui.button.PopupButton;
@@ -366,6 +367,12 @@ public class DrivePopupButton extends PopupButton implements BookmarkListener, C
         if (!bookmarks.isEmpty()) {
             for (Bookmark bookmark : bookmarks) {
                 action = new OpenLocationAction(mainFrame, Collections.emptyMap(), bookmark) {
+                    @Override
+                    public void performAction() {
+                        super.performAction();
+                        FocusRequester.requestFocusInWindow(folderPanel.getFileTable());
+                    }
+
                     /**
                      * Changes the current folder on the {@link FolderPanel} that contains this
                      * button, instead of the currently active {@link FolderPanel}
@@ -403,7 +410,7 @@ public class DrivePopupButton extends PopupButton implements BookmarkListener, C
         }
 
         // Add service menus, like Bonjour service menu
-        BrowsableItemsMenuServiceTracker.getMenuServices().forEach(service -> {
+        BrowsableMenuItemsLoader.getMenuServices().forEach(service -> {
             JMenu menu = service.getMenu(mainFrame, folderPanel);
             setMnemonic(popupMenu.add(menu), mnemonicHelper);
         });
@@ -429,17 +436,6 @@ public class DrivePopupButton extends PopupButton implements BookmarkListener, C
      */
     public static void register(ProtocolPanelProvider protocolPanelProvider) {
         schemaToPanelProvider.put(protocolPanelProvider.getSchema(), protocolPanelProvider);
-    }
-
-    /**
-     * Unregisters an instance of {@link ProtocolPanelProvider}.
-     * 
-     * @see {@link #register(ProtocolPanelProvider)}}
-     * @param protocolPanelProvider
-     *            an instance of {@link ProtocolPanelProvider} to unregister.
-     */
-    public static void unregister(ProtocolPanelProvider protocolPanelProvider) {
-        schemaToPanelProvider.remove(protocolPanelProvider.getSchema());
     }
 
     /**

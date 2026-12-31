@@ -43,6 +43,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.SwingConstants;
 
 import com.mucommander.commons.runtime.JavaVersion;
+import com.mucommander.commons.runtime.OsVersion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -60,6 +61,7 @@ import com.mucommander.commons.file.AbstractFile;
 import com.mucommander.commons.file.FileFactory;
 import com.mucommander.commons.file.protocol.local.LocalFile;
 import com.mucommander.commons.runtime.OsFamily;
+import com.mucommander.commons.runtime.OsVersion;
 import com.mucommander.commons.util.Pair;
 import com.mucommander.commons.util.StringUtils;
 import com.mucommander.commons.util.ui.text.MultiLineLabel;
@@ -68,14 +70,14 @@ import com.mucommander.desktop.DefaultDesktopAdapter;
 import com.mucommander.desktop.DesktopInitialisationException;
 import com.mucommander.desktop.TrashProvider;
 import com.mucommander.os.notifier.AbstractNotifier;
-import com.mucommander.text.Translator;
+import com.mucommander.translator.Translator;
 import com.mucommander.ui.dialog.InformationDialog;
 import com.mucommander.ui.icon.FileIcons;
+import com.mucommander.ui.laf.AquaDarkMode;
 import com.mucommander.ui.macos.AppleScript;
 import com.mucommander.ui.macos.OSXIntegration;
 import com.mucommander.ui.macos.TabbedPaneUICustomizer;
-import com.mucommander.ui.notifier.GrowlNotifier;
-import com.sun.jna.platform.mac.XAttrUtils;
+import com.mucommander.ui.macos.notifier.GrowlNotifier;
 
 
 /**
@@ -113,6 +115,10 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
     /** The key of the comment attribute in file metadata */
     public static final String COMMENT_PROPERTY_NAME = "com.apple.metadata:kMDItemFinderComment";
     public static final String TAGS_PROPERTY_NAME = "com.apple.metadata:_kMDItemUserTags";
+    private static final String FINDER_INFO = "com.apple.FinderInfo";
+    private static final int FINDER_INFO_LENGTH = 32;
+    private static final int COLOR_INDEX = 9;
+    private static final int COLOR_MASK = 0x0E;
 
     @Override
     public String toString() {
@@ -132,6 +138,12 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
             CommandManager.registerDefaultCommand(new Command(CommandManager.CMD_OPENER_ALIAS, CMD_OPENER_COMMAND, CommandType.SYSTEM_COMMAND, null));
 
             new OSXIntegration();
+
+            // Lets the preferences change the appearance without a restart
+            AquaDarkMode.setNativeAppearanceApplier(MacAppearance::apply);
+            if (OsVersion.MAC_OS_10_14.isCurrentOrHigher()) {
+                AquaDarkMode.registerSystemAppearanceListener();
+            }
         }
         catch(CommandException e) {throw new DesktopInitialisationException(e);}
     }
@@ -189,6 +201,7 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
             String destPath = destFile.getAbsolutePath();
             copyFileUserTags(sourcePath, destPath);
             copyFileTypeAndCreator(sourcePath, destPath);
+            copyFileTagColor(sourcePath, destPath);
             copyFileComment(sourcePath, destPath);
         }
     }
@@ -197,6 +210,18 @@ public class OSXDesktopAdapter extends DefaultDesktopAdapter {
         byte[] bytes = XAttrUtils.read(sourcePath, TAGS_PROPERTY_NAME);
         if (bytes != null)
             XAttrUtils.write(destPath, TAGS_PROPERTY_NAME, bytes);
+    }
+
+    void copyFileTagColor(String sourcePath, String destPath) {
+        byte[] source = XAttrUtils.read(sourcePath, FINDER_INFO);
+        if (source == null || source.length != FINDER_INFO_LENGTH || (source[COLOR_INDEX] & COLOR_MASK) == 0)
+            return;
+
+        byte[] dest = XAttrUtils.read(destPath, FINDER_INFO);
+        if (dest == null || dest.length != FINDER_INFO_LENGTH)
+            dest = new byte[FINDER_INFO_LENGTH];
+        dest[COLOR_INDEX] = (byte) (dest[COLOR_INDEX] & ~COLOR_MASK | source[COLOR_INDEX] & COLOR_MASK);
+        XAttrUtils.write(destPath, FINDER_INFO, dest);
     }
 
     private void copyFileTypeAndCreator(String sourcePath, String destPath) {

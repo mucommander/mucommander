@@ -3,54 +3,242 @@ buildscript {
     mavenCentral()
   }
   dependencies {
-    classpath 'biz.aQute.bnd:biz.aQute.bnd.gradle:7.1.0'
     classpath files('libs/mucommander-gradle-macappbundle.jar')
   }
 }
 
 plugins {
-    id 'com.athaydes.osgi-run' version '1.6.0'
     id 'java'
     id 'org.ajoberstar.grgit' version '5.0.0'
-    id 'edu.sc.seis.launch4j' version '2.5.4'
+    id 'edu.sc.seis.launch4j' version '4.0.0'
 }
 
 // This is the only syntax that appears to work for a local plugin
 // TODO: replace this with an official release of gradle-macappbundle
 apply plugin: 'edu.sc.seis.macAppBundle'
 
+ext {
+    // Open the Git repository in the project's root directory.
+    // Handle both regular repos and worktrees
+    try {
+        git = grgit.open(currentDir: project.rootDir)
+        // Get commit id of HEAD.
+        revision = git.head().abbreviatedId
+    } catch (Exception e) {
+        println "Warning: Could not access git repository (${e.message}), using 'dev' as revision"
+        revision = "dev"
+    }
+    // Whether or not to bundle the JRE in order to create a 'standalone' executable
+    bundleJRE = project.hasProperty('mucommanderBundleJRE') ? mucommanderBundleJRE.toBoolean() : false
+    arch = project.hasProperty('arch') ? arch : System.getProperty('os.arch') // defaults to system architecture
+    identity = project.hasProperty('identity') ? identity : ""
+}
+
 allprojects {
     tasks.withType(JavaCompile).configureEach {
         options.fork = true
+    }
+
+    repositories {
+        mavenCentral()
     }
 
     group = 'org.mucommander'
     version = '1.6.3'
     ext.release = 'snapshot'
     configurations {
-        compileOnly.extendsFrom comprise
+        comprise
+    }
+    afterEvaluate {
+        def compileOnly = configurations.findByName('compileOnly')
+        if (compileOnly != null) {
+            compileOnly.extendsFrom(configurations.comprise)
+        }
     }
 }
 
-task printFullVersionName {
+tasks.register('printFullVersionName') {
   doLast { println project.version + '-' + project.ext.release }
 }
 
-task printVersionName {
+tasks.register('printVersionName') {
   doLast { println project.version }
 }
 
-repositories.mavenCentral()
+repositories {
+    mavenCentral()
+    maven {
+        url 'https://jitpack.io'
+        // JitPack is trusted for this module only, and its artifact is pinned by checksum below.
+        content { includeModule 'com.github.Dansoftowner', 'jSystemThemeDetector' }
+    }
+}
+
+// SHA-256 checksums of artifacts resolved from JitPack, which builds them on demand rather than serving
+// immutable published releases. The build fails if a resolved artifact from that group is missing or differs.
+def jitpackArtifactSha256 = [
+    'com.github.Dansoftowner:jSystemThemeDetector:3.9.1': '789f99f7e4fa7cecd9fcdf51adc9718e876d9abe4c43e7480199f97438329f13',
+]
+configurations.matching { it.canBeResolved }.configureEach { configuration ->
+    configuration.incoming.afterResolve { resolvable ->
+        resolvable.artifacts.artifacts.each { artifact ->
+            def id = artifact.id.componentIdentifier
+            if (id instanceof ModuleComponentIdentifier && id.group == 'com.github.Dansoftowner') {
+                def key = "${id.group}:${id.module}:${id.version}".toString()
+                def expected = jitpackArtifactSha256[key]
+                def actual = java.security.MessageDigest.getInstance('SHA-256').digest(artifact.file.bytes).encodeHex().toString()
+                if (expected == null || expected != actual) {
+                    throw new GradleException("Unverified JitPack artifact ${artifact.file.name} (${key}): SHA-256 ${actual}")
+                }
+            }
+        }
+    }
+}
+
+ext.nonModulePathJpmsModules = [
+    'mucommander-core',
+    'mucommander-protocol-adb',
+    'mucommander-protocol-dropbox',
+    'mucommander-protocol-gcs',
+    'mucommander-protocol-nfs',
+    'mucommander-protocol-onedrive',
+    'mucommander-protocol-ovirt',
+    'mucommander-protocol-s3',
+    'mucommander-protocol-smb',
+    'mucommander-format-libguestfs',
+    'mucommander-format-rpm',
+    'mucommander-viewer-text',
+    'mucommander-viewer-binary',
+    'mucommander-viewer-image',
+    'mucommander-viewer-pdf',
+    'mucommander-os-macos',
+    'mucommander-os-linux',
+    'mucommander-os-openvms',
+    'mucommander-os-win',
+    'mucommander-bonjour'
+]
+
+// JPMS modules that should not use BND plugin
+ext.jpmsModules = [
+    'mucommander-core',
+    'mucommander-commons-collections',
+    'mucommander-commons-runtime',
+    'mucommander-commons-util',
+    'mucommander-commons-io',
+    'mucommander-commons-conf',
+    'mucommander-commons-file',
+    'mucommander-protocol-api',
+    'mucommander-viewer-api',
+    'mucommander-os-api',
+    'mucommander-preferences',
+    'mucommander-process',
+    'mucommander-command',
+    'mucommander-translator',
+    'mucommander-encoding',
+    'mucommander-core-preload',
+    // Protocol modules
+    'mucommander-protocol-ftp',
+    'mucommander-protocol-sftp',
+    'mucommander-protocol-http',
+    'mucommander-protocol-smb',
+    'mucommander-protocol-s3',
+    'mucommander-protocol-nfs',
+    'mucommander-protocol-gcs',
+    'mucommander-protocol-adb',
+    'mucommander-protocol-dropbox',
+    'mucommander-protocol-gdrive',
+    'mucommander-protocol-onedrive',
+    'mucommander-protocol-ovirt',
+    'mucommander-protocol-registry',
+    'mucommander-protocol-vsphere',
+    // Format modules
+    'mucommander-format-zip',
+    'mucommander-format-tar',
+    'mucommander-format-gzip',
+    'mucommander-format-bzip2',
+    'mucommander-format-xz',
+    'mucommander-format-sevenzip',
+    'mucommander-format-iso',
+    'mucommander-format-rpm',
+    'mucommander-format-lst',
+    'mucommander-format-libguestfs',
+    'mucommander-format-rar',
+    'mucommander-format-ar',
+    'mucommander-format-cpio',
+    // Viewer modules
+    'mucommander-viewer-text',
+    'mucommander-viewer-binary',
+    'mucommander-viewer-image',
+    'mucommander-viewer-pdf',
+    // OS modules
+    'mucommander-os-macos',
+    'mucommander-os-linux',
+    'mucommander-os-openvms',
+    'mucommander-os-win',
+    // Other modules
+    'jetbrains-jediterm',
+    'apache-bzip2',
+    'gson',
+    'kotlin-reflect',
+    'sevenzipjbindings',
+    'sun-net-www',
+    'mucommander-archiver',
+    'mucommander-bonjour',
+    'mucommander-protocol-hadoop'
+]
 
 subprojects {
-    apply plugin: 'biz.aQute.bnd.builder'
     apply plugin: 'java-library'
+
     compileJava.options.compilerArgs += ['--release', '11']
     compileJava.options.encoding = 'UTF-8'
     compileTestJava.options.encoding = 'UTF-8'
+
+    // Enable JPMS for modules with module-info.java
+    if (rootProject.ext.jpmsModules.contains(project.name)) {
+        java {
+            // Only infer module path for modules that don't have non-modularized dependencies
+            if (!rootProject.ext.nonModulePathJpmsModules.contains(project.name)) {
+                modularity.inferModulePath = true
+            }
+            // Note: nonModulePathJpmsModules compile on classpath (not module path)
+            // They have module-info.java in resources/ which gets added to the JAR
+            // No --add-reads needed since they compile without module-info
+        }
+    }
+
+    // Ensure ALL modules that depend on mucommander-core wait for compileModuleInfo task
+    // This applies to both JPMS and non-JPMS modules
+    afterEvaluate {
+        def coreProject = rootProject.project(':mucommander-core')
+        def isCore = project.name == 'mucommander-core'
+
+        // Check if this project depends on mucommander-core
+        def dependsOnCore = project.configurations.names.contains('compileClasspath') ?
+            project.configurations.named('compileClasspath').get().allDependencies.any { dep ->
+                (dep instanceof ProjectDependency) && dep.path == ':mucommander-core'
+            } : false
+
+        def isNonModulePathModule = rootProject.ext.nonModulePathJpmsModules.contains(project.name)
+
+        // All nonModulePathJpmsModules (viewer/os modules) depend on core, even if not explicitly in dependencies
+        // But exclude mucommander-core itself to avoid circular dependency
+        if (!isCore && (dependsOnCore || isNonModulePathModule)) {
+            // Ensure core project is evaluated first
+            evaluationDependsOn(':mucommander-core')
+
+            // Check if compileModuleInfo task exists before depending on it
+            if (coreProject.tasks.names.contains('compileModuleInfo')) {
+                tasks.named('compileJava').configure {
+                    dependsOn(coreProject.tasks.named('compileModuleInfo'))
+                }
+            }
+        }
+    }
+
     dependencies {
         implementation 'org.slf4j:slf4j-api:1.7.36'
-        implementation 'org.osgi:osgi.core:8.0.0'
+
         constraints {
             implementation 'com.squareup.okio:okio-jvm:3.11.0'
             implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.1.20'
@@ -65,191 +253,376 @@ compileJava.options.encoding = 'UTF-8'
 compileTestJava.options.encoding = 'UTF-8'
 compileJava.options.compilerArgs += ['--release', '11']
 
+// Enable JPMS for root launcher module
+java {
+    modularity.inferModulePath = true
+}
+
+configurations.configureEach {
+    resolutionStrategy {
+        force 'org.slf4j:slf4j-api:2.0.17'
+    }
+}
+
+// Configure JPMS compilation - put comprise dependencies on module path
+// Exclude dependencies that are embedded in other modules
+compileJava {
+    doFirst {
+        def filteredClasspath = classpath.filter {
+            !it.name.contains('vappearances') &&
+            !it.name.startsWith('jnr-') &&
+            !it.name.contains('javax.activation')
+        }
+        def filteredComprise = configurations.comprise.filter {
+            !it.name.contains('vappearances') &&
+            !it.name.startsWith('jnr-') &&
+            !it.name.contains('javax.activation')
+        }
+        options.compilerArgs += [
+            '--module-path', (filteredClasspath + filteredComprise).asPath
+        ]
+        classpath = files()
+    }
+}
+
 dependencies {
-    comprise 'org.apache.felix:org.apache.felix.main:7.0.5'
+    components {
+        withModule('de.jangassen:jfa') {
+            if (id.version == '1.2.0') {
+                allVariants {
+                    withDependencies {
+                        // jfa requests JNA 5.7.0:jpms, a classifier not published for newer JNA versions.
+                        removeAll { it.group == 'net.java.dev.jna' && it.name == 'jna' }
+                        add('net.java.dev.jna:jna:5.7.0')
+                    }
+                }
+            }
+        }
+    }
+
     comprise 'com.beust:jcommander:1.82'
-    comprise 'com.formdev:flatlaf:2.6'
+    comprise 'com.formdev:flatlaf:3.8'
     comprise 'org.violetlib:vaqua:10'
+    comprise project(':jetbrains-jediterm')
+    implementation 'com.github.Dansoftowner:jSystemThemeDetector:3.9.1'
 
     compileOnly 'com.google.code.findbugs:jsr305:1.3.9'
 
-    osgiRuntime project('mucommander-core')
-    osgiRuntime project('mucommander-command')
-    osgiRuntime project('mucommander-commons-collections')
-    osgiRuntime project('mucommander-commons-conf')
-    osgiRuntime project('mucommander-commons-file')
-    osgiRuntime project('mucommander-commons-io')
-    osgiRuntime project('mucommander-commons-runtime')
-    osgiRuntime project('mucommander-core-preload')
-    osgiRuntime project('apache-bzip2')
-    osgiRuntime project('jetbrains-jediterm')
-    osgiRuntime project('sevenzipjbindings')
-    osgiRuntime project('gson')
-    osgiRuntime project('kotlin-reflect')
-    osgiRuntime project('mucommander-encoding')
-    osgiRuntime project('mucommander-preferences')
-    osgiRuntime project('mucommander-process')
-    osgiRuntime project('mucommander-translator')
+    // Logging dependencies for logback reconfiguration
+    implementation 'org.slf4j:slf4j-api:2.0.17'
+    implementation 'ch.qos.logback:logback-core:1.5.37'
+    implementation 'ch.qos.logback:logback-classic:1.5.37'
+    runtimeOnly 'org.jetbrains:annotations:26.0.2-1'
 
-    osgiRuntime project('mucommander-protocol-adb')
-    osgiRuntime project('mucommander-protocol-ftp')
-    osgiRuntime project('mucommander-protocol-sftp')
-    osgiRuntime project('mucommander-format-rar')
-    osgiRuntime project('mucommander-protocol-http')
-    osgiRuntime project('mucommander-protocol-dropbox')
-    osgiRuntime project('mucommander-protocol-gcs')
-    osgiRuntime project('mucommander-protocol-gdrive')
-    osgiRuntime project('mucommander-protocol-onedrive')
-    osgiRuntime project('mucommander-protocol-nfs')
-    osgiRuntime project('mucommander-protocol-smb')
-    osgiRuntime project('mucommander-protocol-vsphere')
-    osgiRuntime project('mucommander-format-ar')
-    osgiRuntime project('mucommander-format-sevenzip')
-    osgiRuntime project('mucommander-format-rpm')
-    osgiRuntime project('mucommander-format-cpio')
-    osgiRuntime project('mucommander-format-zip')
-    osgiRuntime project('mucommander-format-tar')
-    osgiRuntime project('mucommander-format-bzip2')
-    osgiRuntime project('mucommander-format-gzip')
-    osgiRuntime project('mucommander-format-xz')
-    osgiRuntime project('mucommander-format-iso')
-    osgiRuntime project('mucommander-format-lst')
-    osgiRuntime project('mucommander-archiver')
-//    osgiRuntime project('mucommander-hadoop')
-    osgiRuntime project('mucommander-protocol-s3')
-    osgiRuntime project('mucommander-protocol-registry')
-    osgiRuntime project('mucommander-protocol-ovirt')
-    osgiRuntime project('mucommander-format-libguestfs') // Note that this is a work-in-progress
+    // Add direct dependencies on JPMS modules for compilation
+    implementation project(':mucommander-core')
+    implementation project(':mucommander-commons-file')
+    implementation project(':mucommander-commons-conf')
+    implementation project(':mucommander-commons-collections')
+    implementation project(':mucommander-commons-io')
+    implementation project(':mucommander-commons-runtime')
+    implementation project(':mucommander-commons-util')
+    implementation project(':mucommander-command')
+    implementation project(':mucommander-encoding')
+    implementation project(':mucommander-preferences')
+    implementation project(':mucommander-process')
+    implementation project(':mucommander-translator')
+    implementation project(':mucommander-protocol-api')
+    implementation project(':mucommander-os-api')
+    implementation project(':mucommander-viewer-api')
+    implementation project(':mucommander-core-preload')
 
-    osgiRuntime project('mucommander-viewer-text')
-    osgiRuntime project('mucommander-viewer-image')
-    osgiRuntime project('mucommander-viewer-pdf')
-    osgiRuntime project('mucommander-viewer-binary')
+    // Protocol modules for JPMS runtime (ServiceLoader discovery)
+    runtimeOnly project(':mucommander-protocol-ftp')
+    runtimeOnly project(':mucommander-protocol-sftp')
+    runtimeOnly project(':mucommander-protocol-http')
+    runtimeOnly project(':mucommander-protocol-smb')
+    runtimeOnly project(':mucommander-protocol-nfs')
+    runtimeOnly project(':mucommander-protocol-s3')
+    runtimeOnly project(':mucommander-protocol-adb')
+    runtimeOnly project(':mucommander-protocol-dropbox')
+    runtimeOnly project(':mucommander-protocol-gdrive')
+    runtimeOnly project(':mucommander-protocol-onedrive')
+    runtimeOnly project(':mucommander-protocol-gcs')
+    runtimeOnly project(':mucommander-protocol-ovirt')
+    runtimeOnly project(':mucommander-protocol-registry')
+    runtimeOnly project(':mucommander-protocol-vsphere')
 
-    osgiRuntime project('mucommander-bonjour')
+    // Format modules for JPMS runtime (ServiceLoader discovery)
+    runtimeOnly project(':mucommander-format-ar')
+    runtimeOnly project(':mucommander-format-bzip2')
+    runtimeOnly project(':mucommander-format-cpio')
+    runtimeOnly project(':mucommander-format-gzip')
+    runtimeOnly project(':mucommander-format-iso')
+    runtimeOnly project(':mucommander-format-lst')
+    runtimeOnly project(':mucommander-format-rar')
+    runtimeOnly project(':mucommander-format-rpm')
+    runtimeOnly project(':mucommander-format-sevenzip')
+    runtimeOnly project(':mucommander-format-tar')
+    runtimeOnly project(':mucommander-format-xz')
+    runtimeOnly project(':mucommander-format-zip')
+    runtimeOnly project(':mucommander-format-libguestfs')
 
-    osgiRuntime project('mucommander-os-api')
-    osgiRuntime project('mucommander-os-macos')
-    // osgiRuntime project('mucommander-os-macos-java8')
-    osgiRuntime project('mucommander-os-linux')
-    osgiRuntime project('mucommander-os-win')
-    osgiRuntime project('mucommander-os-openvms')
+    // Viewer modules for JPMS runtime (ServiceLoader discovery)
+    runtimeOnly project(':mucommander-viewer-text')
+    runtimeOnly project(':mucommander-viewer-image')
+    runtimeOnly project(':mucommander-viewer-pdf')
+    runtimeOnly project(':mucommander-viewer-binary')
+
+    // OS modules for JPMS runtime (ServiceLoader discovery)
+    runtimeOnly project(':mucommander-os-macos')
+    runtimeOnly project(':mucommander-os-linux')
+    runtimeOnly project(':mucommander-os-openvms')
+    runtimeOnly project(':mucommander-os-win')
+
+    // Other runtime modules
+    runtimeOnly project(':mucommander-archiver')
+    runtimeOnly project(':mucommander-bonjour')
 }
 
-createBundlesDir.doLast {
-   ant.move file: "${buildDir}/osgi/bundle/${project('mucommander-core').jar.archiveFileName.get()}",
-            todir: "${buildDir}/osgi/app"
-   copy {
-       from "build/libs"
-       include project(':').jar.archiveFileName.get()
-       into "${buildDir}/osgi"
-   }
-   copy {
-       from "package"
-       include "logback.xml"
-       into "${buildDir}/osgi/conf"
-   }
+// Task to prepare proper JPMS module directories (classes + resources combined)
+tasks.register('prepareJpmsModules') {
+    dependsOn classes
+
+    project.subprojects.each { subproject ->
+        if (subproject.plugins.hasPlugin('java')) {
+            dependsOn subproject.tasks.classes
+        }
+    }
+
+    doLast {
+        // Copy resources into classes directory for the main project
+        def mainResources = sourceSets.main.output.resourcesDir
+        if (mainResources.exists()) {
+            copy {
+                from mainResources
+                into sourceSets.main.java.destinationDirectory
+            }
+        }
+
+        // Copy resources into classes directory for each subproject
+        project.subprojects.findAll { it.plugins.hasPlugin('java') }.each { subproject ->
+            def subResources = subproject.sourceSets.main.output.resourcesDir
+            if (subResources.exists()) {
+                copy {
+                    from subResources
+                    into subproject.sourceSets.main.java.destinationDirectory
+                }
+            }
+        }
+    }
 }
 
-runOsgi {
-    javaArgs = '-Djava.library.path=/usr/local/lib' // for Libguestfs
-    
-    // see: https://github.com/mucommander/mucommander/issues/1372
-    javaArgs += ' -Dsun.java2d.metal=false' // (use -Dsun.java2d.metal=true to debug)
-    javaArgs += ' -Xshare:auto -XX:-UsePerfData -XX:+TieredCompilation -XX:TieredStopAtLevel=1' // faster start
+tasks.register('runJpms', JavaExec) {
+    group = 'Run'
+    description = 'Runs muCommander with JPMS (Java Platform Module System), optional parameters: -Pdebug=5005 -Psuspend=n'
 
+    dependsOn 'prepareJpmsModules', 'copyConfigForJpms',
+              ':mucommander-core:jar',
+              ':jetbrains-jediterm:jar',
+              ':mucommander-os-macos:jar',
+              ':mucommander-viewer-text:jar',
+              ':mucommander-viewer-image:jar',
+              ':mucommander-viewer-pdf:jar',
+              ':mucommander-viewer-binary:jar',
+              ':sevenzipjbindings:jar'
+
+    // Build module path using classes directories (which now include resources)
+    // For external dependencies, use JARs
+    // Exclude sun-net-www as it conflicts with java.base
+    // For modules that embed dependencies (comprise), use JAR files instead of class directories
+    // Note: Cloud protocols are excluded - they compile with --add-reads=ALL-UNNAMED and should
+    // use classes directory while their dependencies remain on classpath as unnamed modules
+    def modulesWithEmbeddedDeps = ['mucommander-core', 'jetbrains-jediterm', 'mucommander-os-macos', 'mucommander-viewer-text', 'mucommander-viewer-binary', 'mucommander-viewer-image', 'mucommander-viewer-pdf', 'sevenzipjbindings']
+    def projectClassesList = project.subprojects.findAll { it.plugins.hasPlugin('java') && it.name != 'sun-net-www' }.collect {
+        if (modulesWithEmbeddedDeps.contains(it.name)) {
+            // Use JAR file for modules with embedded dependencies
+            files(it.tasks.jar.archiveFile)
+        } else {
+            // Use compiled classes directory for regular modules
+            files(it.sourceSets.main.java.destinationDirectory)
+        }
+    }
+    def ourProjectClasses = files(projectClassesList)
+
+    def runtimeClasspathFiles = configurations.runtimeClasspath
+
+    // External dependencies only (not our subprojects' compiled classes)
+    // Include local JARs from libs directories (libguestfs.jar, jadb.jar, vim25.jar, etc.)
+    def externalDeps = runtimeClasspathFiles.filter {
+        // Normalize separators so the path checks below also match on Windows
+        def path = it.path.replace(File.separatorChar, '/' as char)
+        (!path.contains('/mucommander-') ||
+         it.name == 'jadb.jar' ||
+         it.name == 'libguestfs.jar' ||
+         it.name == 'vim25.jar') &&
+        !path.contains('/mucommander/') &&
+        (!it.name.startsWith('annotations-') || path.contains('/org.jetbrains/annotations/')) &&
+        !it.name.contains('vappearances') &&
+        !it.name.startsWith('jnr-') &&
+        !it.name.contains('javax.activation') &&
+        !it.name.contains('sun-net-www') &&
+        !it.name.contains('gson-') &&  // Exclude gson wrapper JAR - use external gson instead
+        !it.name.contains('junit') &&  // Exclude test dependencies
+        !it.name.contains('hamcrest') &&  // Exclude test dependencies
+        !it.name.contains('gapic-google-cloud') &&  // Exclude GCS dependencies with split packages
+        !it.name.contains('proto-google-cloud') &&  // Exclude GCS dependencies with split packages
+        !it.name.contains('proto-google-common') &&  // Exclude GCS dependencies with split packages
+        !it.name.contains('proto-google-iam') &&  // Exclude GCS dependencies with split packages
+        !it.name.contains('grpc-') &&  // Exclude grpc dependencies with split packages (for GCS, GDrive)
+        !it.name.contains('jsr305') &&  // Exclude jsr305 - conflicts with java.annotation module
+        !it.name.contains('google-http-client') &&  // Exclude Google HTTP client libraries (for GCS, GDrive on classpath)
+        !it.name.contains('google-api-client') &&  // Exclude Google API client libraries (for GCS, GDrive on classpath)
+        !it.name.contains('google-auth') &&  // Exclude Google auth libraries (for GCS, GDrive on classpath)
+        !it.name.contains('google-cloud-') &&  // Exclude Google Cloud libraries (for GCS on classpath)
+        !it.name.matches('sevenzipjbinding-.*\\.jar') &&  // Exclude external sevenzipjbinding JAR (without 's')
+        !it.name.matches('sevenzipjbinding-all-platforms.*\\.jar')  // Exclude sevenzipjbinding-all-platforms
+    }
+
+    // Add local library JARs from subprojects
+    def localLibs = files()
+    localLibs += files('mucommander-protocol-adb/libs/jadb.jar')
+    localLibs += files('mucommander-format-libguestfs/libs/libguestfs.jar')
+    localLibs += files('mucommander-protocol-vsphere/libs/vim25.jar')
+
+    // For cloud protocols (GCS, GDrive) and format modules (RPM) that use --add-reads=ALL-UNNAMED,
+    // their Google Cloud/API dependencies and sevenzipjbinding need to be on classpath (unnamed modules)
+    def classpathLibs = runtimeClasspathFiles.filter {
+        it.name.contains('google-http-client') ||
+        it.name.contains('google-api-client') ||
+        it.name.contains('google-auth') ||
+        it.name.contains('google-cloud-') ||
+        it.name.contains('gapic-google-cloud') ||
+        it.name.contains('proto-google-cloud') ||
+        it.name.contains('proto-google-common') ||
+        it.name.contains('proto-google-iam') ||
+        it.name.contains('grpc-') ||
+        it.name.contains('jsr305') ||
+        it.name.matches('sevenzipjbinding-.*\\.jar') ||  // Include sevenzipjbinding for RPM module
+        it.name.matches('sevenzipjbinding-all-platforms.*\\.jar') ||  // Include sevenzipjbinding-all-platforms
+        (it.name.startsWith('gson-') && !it.name.contains('mucommander'))  // Include real Gson, exclude wrapper
+    }
+
+    def modulePath = files(sourceSets.main.java.destinationDirectory) +
+                     ourProjectClasses +
+                     configurations.comprise.filter {
+                         !it.name.contains('vappearances') &&
+                         !it.name.startsWith('jnr-') &&
+                         !it.name.contains('javax.activation') &&
+                         !it.name.startsWith('annotations-')
+                     } +
+                     externalDeps +
+                     localLibs
+
+    mainClass = 'com.mucommander.main.muCommander' // Required by Gradle even when using --module
+
+    // Windows imposes a hard limit (~32K chars) on a process's command line. The module path,
+    // class path and all the --add-exports/--add-opens/--add-reads flags below easily exceed that,
+    // so we write them all to a JDK "@argfile" instead - only the short "@file" token then needs
+    // to reach CreateProcess. See: https://docs.oracle.com/javase/9/tools/java.htm (Command-Line Argument Files)
+    def argFileArgs = []
+    argFileArgs << '--class-path' << classpathLibs.asPath  // Explicitly set classpath for unnamed modules
+    argFileArgs << '--module-path' << modulePath.asPath
+    argFileArgs << '--add-modules' << 'ALL-MODULE-PATH,jdk.httpserver'  // Add jdk.httpserver for Google OAuth
+
+    // Required JVM access grants for JPMS (must come before --module)
+    argFileArgs << '--add-exports' << 'java.desktop/com.apple.laf=ALL-UNNAMED'
+    argFileArgs << '--add-exports' << 'java.desktop/com.apple.eio=ALL-UNNAMED'
+    argFileArgs << '--add-exports' << 'java.desktop/com.apple.eawt=ALL-UNNAMED'
+    argFileArgs << '--add-exports' << 'java.desktop/com.apple.laf=org.mucommander.os.macos'
+    argFileArgs << '--add-exports' << 'java.desktop/com.apple.eio=org.mucommander.os.macos'
+    argFileArgs << '--add-exports' << 'java.desktop/com.apple.eawt=org.mucommander.os.macos'
+    argFileArgs << '--add-opens' << 'java.desktop/javax.swing.plaf.basic=org.mucommander.core'
+    argFileArgs << '--add-opens' << 'java.base/java.io=org.mucommander.commons.file'
+    argFileArgs << '--add-opens' << 'java.base/java.net=ALL-UNNAMED'
+    argFileArgs << '--add-opens' << 'java.transaction.xa/javax.transaction.xa=ALL-UNNAMED'
+    argFileArgs << '--add-opens' << 'java.management/javax.management=ALL-UNNAMED'
+    argFileArgs << '--add-opens' << 'java.rmi/java.rmi=ALL-UNNAMED'
+    argFileArgs << '--add-opens' << 'java.security.jgss/org.ietf.jgss=ALL-UNNAMED'
+    argFileArgs << '--add-opens' << 'java.sql/java.sql=ALL-UNNAMED'
+    argFileArgs << '--add-opens' << 'java.base/sun.net.www.protocol.http=ALL-UNNAMED'
+    argFileArgs << '--add-opens' << 'java.base/sun.net.www.protocol.https=ALL-UNNAMED'
+
+    // Allow cloud protocols to read from unnamed module (classpath) for their non-modular dependencies
+    argFileArgs << '--add-reads' << 'org.mucommander.protocol.gcs=ALL-UNNAMED'
+    argFileArgs << '--add-reads' << 'org.mucommander.protocol.gdrive=ALL-UNNAMED'
+    argFileArgs << '--add-reads' << 'org.mucommander.protocol.dropbox=ALL-UNNAMED'
+    argFileArgs << '--add-reads' << 'org.mucommander.protocol.onedrive=ALL-UNNAMED'
+    argFileArgs << '--add-reads' << 'org.mucommander.protocol.s3=ALL-UNNAMED'
+    argFileArgs << '--add-reads' << 'org.mucommander.protocol.registry=ALL-UNNAMED'
+    argFileArgs << '--add-reads' << 'org.mucommander.os.macos=ALL-UNNAMED'
+    argFileArgs << '--add-reads' << 'org.mucommander.os.linux=ALL-UNNAMED'
+    argFileArgs << '--add-reads' << 'org.mucommander.os.win=ALL-UNNAMED'
+    argFileArgs << '--add-reads' << 'org.mucommander.os.openvms=ALL-UNNAMED'
+
+    // sevenzipjbindings has no real module descriptor or Automatic-Module-Name,
+    // so it compiles as an unnamed-module (classpath) dependency via --add-reads=ALL-UNNAMED,
+    // but at runtime it lands on the module path (via ALL-MODULE-PATH) as an automatic module
+    // named after its jar file (e.g. "sevenzipjbindings-1.6.3.jar" -> "sevenzipjbindings").
+    // Grant explicit reads to that automatic module name here.
+    argFileArgs << '--add-reads' << 'org.mucommander.format.sevenzip=sevenzipjbindings'
+    argFileArgs << '--add-reads' << 'org.mucommander.format.rpm=sevenzipjbindings'
+
+    // zip4j has no module descriptor nor Automatic-Module-Name: at runtime it lands on the module path as an
+    // automatic module named after its jar file ("zip4j-x.y.z.jar" -> "zip4j").
+    argFileArgs << '--add-reads' << 'org.mucommander.format.zip=zip4j'
+    argFileArgs << '--add-reads' << 'org.mucommander.archiver=zip4j'
+
+    // The external net.sf.sevenzipjbinding jars are non-modular and deliberately kept on the
+    // runtime classpath (see classpathLibs above), so these modules also need ALL-UNNAMED reads
+    // (already granted at compile time via compileJava's --add-reads, but that doesn't carry
+    // over to this separate runtime JVM launch).
+    argFileArgs << '--add-reads' << 'org.mucommander.format.sevenzip=ALL-UNNAMED'
+    argFileArgs << '--add-reads' << 'org.mucommander.format.rpm=ALL-UNNAMED'
+
+    // viewer-binary's bined/binary_data jars and vsphere's vim25.jar are likewise non-modular
+    // (no Automatic-Module-Name), not comprise-embedded, and not in classpathLibs, so they land
+    // on the module path as automatic modules named after their jar files at runtime.
+    argFileArgs << '--add-reads' << 'org.mucommander.viewer.binary=bined.core,bined.swing,bined.operation,bined.operation.swing,bined.highlight.swing,binary.data,binary.data.array'
+    argFileArgs << '--add-reads' << 'org.mucommander.protocol.vsphere=vim25'
+
+    // Java library path for Libguestfs
+    argFileArgs << '-Djava.library.path=/usr/local/lib'
+
+    // Performance optimizations
+    argFileArgs << '-Dsun.java2d.metal=false' // see: https://github.com/mucommander/mucommander/issues/1372
+    argFileArgs << '-Xshare:auto' << '-XX:-UsePerfData' << '-XX:+TieredCompilation' << '-XX:TieredStopAtLevel=1' // faster start
+
+    // Debug configuration
     def debugSuspend = (project.findProperty('suspend') as String) ?: 'y'
     if (project.hasProperty('debug')) {
-        logger.info('Lauching muCommander in debug mode...')
-        javaArgs += " -Xdebug -Xrunjdwp:transport=dt_socket,server=y,suspend=${debugSuspend},address=${project.debug}"
+        logger.info('Launching muCommander in debug mode...')
+        argFileArgs << '-Xdebug' << "-Xrunjdwp:transport=dt_socket,server=y,suspend=${debugSuspend},address=${project.debug}".toString()
     }
 
-    javaArgs += ' --add-exports java.desktop/com.apple.laf=ALL-UNNAMED \
-            --add-exports java.desktop/com.apple.eio=ALL-UNNAMED \
-            --add-exports java.desktop/com.apple.eawt=ALL-UNNAMED \
-            --add-opens java.desktop/javax.swing.plaf.basic=ALL-UNNAMED \
-            --add-opens java.base/java.io=ALL-UNNAMED \
-            --add-opens java.base/java.net=ALL-UNNAMED \
-            --add-opens java.transaction.xa/javax.transaction.xa=ALL-UNNAMED \
-            --add-opens java.management/javax.management=ALL-UNNAMED \
-            --add-opens java.rmi/java.rmi=ALL-UNNAMED \
-            --add-opens java.security.jgss/org.ietf.jgss=ALL-UNNAMED \
-            --add-opens java.sql/java.sql=ALL-UNNAMED \
-            --add-opens java.base/sun.net.www.protocol.http=ALL-UNNAMED \
-            --add-opens java.base/sun.net.www.protocol.https=ALL-UNNAMED \
-            --add-opens mucommander.command/com.mucommander.command=ALL-UNNAMED'
-    configSettings = 'felix'
-    osgiMain = project(':')
-    config += [
-        'org.osgi.framework.storage': 'felix-cache',
-        'felix.auto.deploy.dir': 'bundle',
-        'mucommander.app.dir': 'app',
-        'mucommander.conf.dir': 'conf',
-    ]
-    wrapInstructions {
-        manifest("httpclient.*") {
-            // enable httpclient to instantiate factories that reside in jets3t
-            instruction 'DynamicImport-Package', 'org.jets3t.service.utils', '*'
-        }
-        manifest("sdk-.*") {
-            instruction 'Bundle-Name', 'ovirt-sdk'
-        }
-        manifest("sevenzipjbinding.*") {
-            instruction 'Bundle-Version', '16.2'
-        }
-        manifest("listenablefuture.*") {
-            instruction 'Bundle-Version', '1.0'
-        }
-        manifest("kotlin-stdlib.*") {
-            instruction 'Bundle-Version', '1.9.10'
-            instruction 'Import-Package', '!android.os', '*'
-        }
-        manifest("jcip-annotations.*") {
-            instruction 'Bundle-Version', '1.0'
-        }
-        manifest("azure-core.*") {
-            instruction 'Import-Package', '!com.fasterxml.jackson.dataformat.xml', '*'
-        }
-        manifest("azure-xml.*") {
-            instruction 'Bundle-Version', '1.0.0'
-        }
-        manifest("msal4j.*") {
-            instruction 'Import-Package', '!com.nimbusds.jose.crypto', '!com.nimbusds.jose.util', '*'
-        }
-        manifest("microsoft-graph-core.*") {
-            instruction 'Import-Package', '!android.os', '*'
-            instruction 'DynamicImport-Package', 'com.microsoft.graph.models'
-        }
-        manifest("okhttp.*") {
-            instruction 'Import-Package', '!sun.security.ssl', '!org.openjsse.javax.net.ssl', '!org.openjsse.net.ssl', '!org.conscrypt', '!org.bouncycastle.jsse.provider', '!org.bouncycastle.jsse', '!dalvik.system', '!android.os', '!android.util', '!android.security', '!android.net.http', '!android.net.ssl', '*'
-        }
-        manifest("smbj.*") {
-            instruction 'Import-Package', '!android.os', '!com.ibm.security.jgss', '*'
-        }
+    // --module must be the last JVM option: once the java launcher sees it, every
+    // subsequent token is treated as a program argument rather than a JVM flag.
+    argFileArgs << '--module' << 'org.mucommander/com.mucommander.main.muCommander'
 
-
+    doFirst {
+        def argFile = layout.buildDirectory.file('runJpms/args.txt').get().asFile
+        argFile.parentFile.mkdirs()
+        // Per the @argfile format: quote any token containing whitespace, escaping backslashes/quotes within it.
+        argFile.text = argFileArgs.collect { arg ->
+            arg.contains(' ') ? '"' + arg.replace('\\', '\\\\').replace('"', '\\"') + '"' : arg
+        }.join('\n')
+        jvmArgs "@${argFile}"
     }
 }
 
-task run(dependsOn: 'runOsgi') {
+tasks.register('run') {
+    dependsOn 'runJpms'
     group = 'Run'
-    description = 'Runs muCommander from sources (basically a shorthand for runOsgi task), optional parameters: -Pdebug=5005 -Psuspend=n'
-}
-
-ext {
-    // Open the Git repository in the project's root directory.
-    git = grgit.open(dir: project.rootDir)
-    // Get commit id of HEAD.
-    revision = project.hasProperty('revision') ? revision : git.head().abbreviatedId
-    // Whether or not to bundle the JRE in order to create a 'standalone' executable
-    bundleJRE = project.hasProperty('mucommanderBundleJRE') ? mucommanderBundleJRE.toBoolean() : false
-    arch = project.hasProperty('arch') ? arch : System.getProperty('os.arch') // defaults to system architecture
-    identity = project.hasProperty('identity') ? identity : ""
+    description = 'Runs muCommander from sources (runs with JPMS by default), optional parameters: -Pdebug=5005 -Psuspend=n'
 }
 
 jar {
     from configurations.comprise.collect { it.isDirectory() ? it : zipTree(it) }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
+    // Exclude signature files from signed JARs to avoid "Invalid signature file digest" error
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+
     manifest {
         attributes("Main-Class": "com.mucommander.main.muCommander",
                    "Specification-Title": "muCommander",
@@ -262,14 +635,198 @@ jar {
     }
 }
 
+// JPMS packaging JAR - does NOT embed comprise dependencies (they must be separate modules)
+tasks.register('jpmsJar', Jar) {
+    archiveClassifier = 'jpms'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
+    from sourceSets.main.output
+
+    // Exclude signature files
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+
+    manifest {
+        attributes("Main-Class": "com.mucommander.main.muCommander",
+                   "Specification-Title": "muCommander",
+                   "Specification-Vendor": "Arik Hadas",
+                   "Specification-Version": project.version,
+                   "Implementation-Title": "muCommander",
+                   "Implementation-Vendor": "Arik Hadas",
+                   "Implementation-Version": revision,
+                   "Build-Date": new Date().format('yyyyMMdd'))
+    }
+}
+
+tasks.register('copyConfigForJpms', Copy) {
+    from "package"
+    include "logback.xml"
+    into layout.buildDirectory.file('libs/conf').get().asFile
+}
+
+tasks.register('copyConfigForJpmsSource', Copy) {
+    from "package"
+    include "logback.xml"
+    into layout.buildDirectory.file('classes/java/conf').get().asFile
+}
+
+jar.finalizedBy copyConfigForJpms
+compileJava.finalizedBy copyConfigForJpmsSource
+
 test.useTestNG()
 
 import org.apache.tools.ant.filters.ReplaceTokens
 
+// Task to prepare JPMS packaging structure for jpackage
+tasks.register('createJpmsPackaging') {
+    dependsOn build, jpmsJar
+
+    // Ensure all subproject JARs are built
+    project.subprojects.each { subproject ->
+        if (subproject.plugins.hasPlugin('java')) {
+            dependsOn subproject.tasks.jar
+        }
+    }
+
+    doLast {
+        // Create jpms directory structure
+        def jpmsDir = layout.buildDirectory.dir("jpms").get().asFile
+        jpmsDir.mkdirs()
+
+        // Copy JPMS-specific main launcher JAR (without embedded comprise dependencies)
+        copy {
+            from jpmsJar.archiveFile
+            into jpmsDir
+            rename { 'mucommander-' + project.version + '.jar' }
+        }
+
+        // Copy configuration
+        copy {
+            from "package"
+            include "logback.xml"
+            into "${jpmsDir}/conf"
+        }
+
+        // For jpackage with JPMS, we need all module JARs in the input directory
+        // Exclude only sun-net-www (conflicts with java.base)
+        project.subprojects.findAll {
+            it.plugins.hasPlugin('java') && it.name != 'sun-net-www'
+        }.each { subproject ->
+            copy {
+                from subproject.tasks.jar.archiveFile
+                into jpmsDir
+            }
+        }
+
+        // Copy comprise dependencies (required by main module) as separate JARs
+        // These are declared as 'requires' in module-info.java so they must be on module path
+        // Only copy the main comprise artifacts (jcommander, flatlaf, vaqua)
+        // Exclude transitive dependencies which will be handled by runtimeClasspath
+        copy {
+            from configurations.comprise.filter {
+                // Only include the direct comprise dependencies
+                (it.name.contains('jcommander') ||
+                 it.name.contains('flatlaf') ||
+                 it.name.contains('vaqua')) &&
+                // Exclude project dependencies
+                !it.path.contains('/mucommander-') &&
+                !it.path.contains('/mucommander/')
+            }
+            into jpmsDir
+        }
+
+        // Copy external runtime dependencies with automatic deduplication
+        // Separate into module path (JPMS compatible) and classpath (problematic dependencies)
+        def modulePathDeps = [:] as Map<String, File>
+        def classpathDeps = [] as List<File>
+
+        def runtimeClasspathFiles = configurations.runtimeClasspath
+
+        runtimeClasspathFiles.each { file ->
+            // Skip basic exclusions
+            if (file.path.contains('/mucommander-') ||
+                file.path.contains('/mucommander/') ||
+                file.name.contains('sun-net-www') ||
+                file.name.contains('junit') ||
+                file.name.contains('hamcrest') ||
+                // Skip comprise deps (already copied)
+                file.name.contains('jcommander') ||
+                file.name.contains('flatlaf') ||
+                file.name.contains('vaqua') ||
+                // Skip old JDK-specific versions (keep newer ones)
+                file.name.startsWith('bcprov-jdk15on-') ||
+                file.name.startsWith('annotations-4.') ||
+                // Exclude jsr305 - conflicts with java.annotation module
+                file.name.contains('jsr305') ||
+                // Exclude standalone gson - we use the wrapper module
+                (file.name.startsWith('gson-') && !file.name.contains('mucommander')) ||
+                // Exclude errorprone-annotations - causes split package conflicts
+                file.name.contains('error_prone_annotations') ||
+                file.name.contains('errorprone-annotations') ||
+                // Exclude older JetBrains annotations
+                file.name.startsWith('annotations-13.') ||
+                // Exclude checker-qual - embedded in main JAR
+                file.name.startsWith('checker-qual-')) {
+                return
+            }
+
+            // Cloud protocol dependencies with split packages go on classpath
+            // Note: Microsoft/Azure and AWS libraries work fine as automatic modules
+            if (file.name.contains('google-http-client') ||
+                file.name.contains('google-api-client') ||
+                file.name.contains('google-auth') ||
+                file.name.contains('google-cloud-') ||
+                file.name.contains('gapic-google-cloud') ||
+                file.name.contains('proto-google-cloud') ||
+                file.name.contains('proto-google-common') ||
+                file.name.contains('proto-google-iam') ||
+                file.name.contains('grpc-') ||
+                file.name.contains('dropbox-core-sdk')) {
+                classpathDeps.add(file)
+                return
+            }
+
+            // Extract base name for deduplication
+            def baseName = file.name.replaceAll(/-\d+[\d.\-\w]*\.jar$/, '')
+
+            // Special case: keep slf4j-api 2.0.17 to match logback-classic 1.5.37
+            if (baseName == 'slf4j-api') {
+                if (file.name.contains('2.0.')) {
+                    modulePathDeps[baseName] = file
+                }
+                return
+            }
+
+            // Keep only the latest version (by file name length as a heuristic)
+            if (!modulePathDeps.containsKey(baseName) || file.name > modulePathDeps[baseName].name) {
+                modulePathDeps[baseName] = file
+            }
+        }
+
+        // Copy module path dependencies to main jpms directory
+        copy {
+            from modulePathDeps.values()
+            into jpmsDir
+        }
+
+        // Copy classpath dependencies to lib subdirectory (for cloud protocols)
+        if (!classpathDeps.isEmpty()) {
+            def libDir = file("${jpmsDir}/lib")
+            libDir.mkdirs()
+            copy {
+                from classpathDeps
+                into libDir
+            }
+        }
+    }
+}
+
 launch4j {
     icon = "$projectDir/package/windows/mucommander.ico"
     mainClassName = "com.mucommander.main.muCommander"
-    jar = "${project.tasks.jar.archiveFileName.get()}"
+    jarTask = tasks.jar
+    // The portable ZIP layout (see the 'portable' task below) places the jar next to the
+    // exe, not in a 'lib' subdirectory (launch4j's default), so the launcher must look there.
+    libraryDir = '.'
     productName = "muCommander"
     companyName = "Arik Hadas"
     version = project.version
@@ -280,53 +837,34 @@ launch4j {
     dontWrapJar = true
     classpath = ['.']
     headerType = "gui"
-    jreMinVersion = "1.8"
+    jreMinVersion = "11"
     if (project.ext.bundleJRE) {
-        bundledJre64Bit = true
+        requires64Bit = true
         bundledJrePath = "jre"
     } else {
         bundledJrePath = '%JAVA_HOME%'
-        bundledJreAsFallback = true
     }
     outfile = "mucommander.exe"
 }
 
 // Portable packaging
-task portable(dependsOn: [createExe, createBundlesDir], type: Zip) {
+tasks.register('portable', Zip) {
+    dependsOn createExe, createJpmsPackaging
     group = 'Installer'
     description = 'Creates a portable package (.exe + .sh)'
 
-    from ("$buildDir/launch4j") {
+    from (layout.buildDirectory.file("launch4j").get().asFile) {
         include 'mucommander.exe'
     }
-    from ("$buildDir/osgi") {
-        include '*.jar'
+    from (layout.buildDirectory.file("jpms").get().asFile) {
+        include 'mucommander*.jar'
     }
     from ('package') { include 'license.txt', 'readme.txt' }
-    def tempDir = File.createTempDir()
-    tempDir.deleteOnExit()
-    from ({ new File(temporaryDir, '.portable').createNewFile(); new File(temporaryDir, 'felix-cache').mkdirs(); temporaryDir }) {
-        include '.portable'
-        include 'felix-cache'
-        dirMode 0777
-    }
     from ('package/unix/mucommander.sh') {
         filter(ReplaceTokens, tokens: [MU_VERSION: project.version])
     }
     into ""
-    from ("$buildDir/osgi/bundle") {
-        include '*.jar'
-        exclude 'osgiaas*'
-        exclude 'junit*'
-        exclude 'hamcrest*'
-        exclude 'jline*'
-        into 'bundle'
-    }
-    from ("$buildDir/osgi/app") {
-        include '*.jar'
-        into 'app'
-    }
-    from ("$buildDir/osgi/conf") {
+    from (layout.buildDirectory.file("jpms/conf").get().asFile) {
         include '*'
         into 'conf'
     }
@@ -336,41 +874,24 @@ task portable(dependsOn: [createExe, createBundlesDir], type: Zip) {
 }
 
 // Unix packaging
-task tgz(dependsOn: createBundlesDir, type: Tar) {
+tasks.register('tgz', Tar) {
+    dependsOn createJpmsPackaging
     group = 'Installer'
     description = 'Creates TGZ unix package'
 
-    from ("$buildDir/osgi") {
+    from (layout.buildDirectory.file("jpms").get().asFile) {
         include '*.jar'
+        exclude 'mucommander-os-win*'
+        exclude 'mucommander-os-macos*'
+        exclude 'mucommander-os-openvms*'
     }
     from ('package') { include 'license.txt', 'readme.txt' }
-    def tempDir = File.createTempDir()
-    tempDir.deleteOnExit()
-    from ({ new File(temporaryDir, 'felix-cache').mkdirs(); temporaryDir }) {
-        include 'felix-cache'
-        dirMode 0777
-    }
     from ('package/unix/mucommander.sh') {
         filter(ReplaceTokens, tokens: [MU_VERSION: project.version])
     }
     into ""
 
-    from ("$buildDir/osgi/bundle") {
-        include '*.jar'
-        exclude 'osgiaas*'
-        exclude 'jline*'
-        exclude 'junit*'
-        exclude 'hamcrest*'
-        exclude 'mucommander-os-win*'
-        exclude 'mucommander-os-macos*'
-        exclude 'mucommander-os-openvms*'
-        into 'bundle'
-    }
-    from ("$buildDir/osgi/app") {
-        include '*.jar'
-        into 'app'
-    }
-    from ("$buildDir/osgi/conf") {
+    from (layout.buildDirectory.file("jpms/conf").get().asFile) {
         include '*'
         into 'conf'
     }
@@ -380,62 +901,73 @@ task tgz(dependsOn: createBundlesDir, type: Tar) {
     archiveVersion = project.version+'-'+project.ext.release
 }
 
-task(afterEclipseImport).doLast {
-    File f = file('.settings/org.eclipse.core.resources.prefs')
-    f.write('eclipse.preferences.version=1\n')
-    f.append('encoding//src/main/resources/languages.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_ar.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_be.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_ca.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_cs.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_da.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_de.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_en.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_en_GB.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_es.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_fr.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_hu.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_it.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_ja.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_ko.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_nb.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_nl.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_pl.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_pt_BR.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_ro.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_ru.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_sk.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_sl.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_sv.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_tr.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_ua.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_zh_CN.properties=UTF-8\n')
-    f.append('encoding//src/main/resources/dictionary_zh_TW.properties=UTF-8\n')
+tasks.register('afterEclipseImport') {
+    doLast {
+        File f = file('.settings/org.eclipse.core.resources.prefs')
+        f.write('eclipse.preferences.version=1\n')
+        f.append('encoding//src/main/resources/languages.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_af.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_ar.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_be.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_ca.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_cs.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_da.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_de.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_en.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_en_GB.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_es.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_fr.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_hu.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_it.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_ja.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_ko.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_nb.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_nl.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_pl.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_pt_BR.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_ro.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_ru.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_sk.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_sl.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_sv.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_tr.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_ua.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_zh_CN.properties=UTF-8\n')
+        f.append('encoding//src/main/resources/dictionary_zh_TW.properties=UTF-8\n')
+    }
 }
 
-task macAppImage(dependsOn: 'createBundlesDir', type: Exec) {
+tasks.register('macAppImage', Exec) {
+    dependsOn 'createJpmsPackaging'
     workingDir "${projectDir}"
 
+    // Clean existing app before creating new one
+    doFirst {
+        delete(layout.buildDirectory.file("muCommander.app").get().asFile)
+    }
 
     def jpackageCommand = [
                 'jpackage', \
-                '--input', 'build/osgi/', \
+                '--module-path', 'build/jpms/', \
+                '--module', 'org.mucommander/com.mucommander.main.muCommander', \
                 '--name', 'muCommander', \
                 '--app-version', project.version, \
                 '--icon', 'package/osx/icon.icns', \
-                '--main-jar', 'mucommander-'+project.version+'.jar', \
-                '--main-class', 'com.mucommander.main.muCommander', \
                 '--runtime-image', 'jre/macOS/'+project.ext.arch, \
                 '--java-options', '\
                          -Dsun.java2d.d3d=false -Dsun.java2d.noddraw=false -Dsun.java2d.metal=false \
                          -Dapple.awt.enableTemplateImages=true \
                          -Xshare:auto -XX:-UsePerfData -XX:+TieredCompilation -XX:TieredStopAtLevel=1 \
+                        -cp $APPDIR/mods/lib/* \
+                        --add-modules ALL-MODULE-PATH,jdk.httpserver \
                         --add-exports java.desktop/com.apple.laf=ALL-UNNAMED \
                         --add-exports java.desktop/com.apple.eio=ALL-UNNAMED \
                         --add-exports java.desktop/com.apple.eawt=ALL-UNNAMED \
-                        --add-exports jdk.security.jgss/com.sun.security.jgss=ALL-UNNAMED \
-                        --add-opens java.desktop/javax.swing.plaf.basic=ALL-UNNAMED \
-                        --add-opens java.base/java.io=ALL-UNNAMED \
+                        --add-exports java.desktop/com.apple.laf=org.mucommander.os.macos \
+                        --add-exports java.desktop/com.apple.eio=org.mucommander.os.macos \
+                        --add-exports java.desktop/com.apple.eawt=org.mucommander.os.macos \
+                        --add-opens java.desktop/javax.swing.plaf.basic=org.mucommander.core \
+                        --add-opens java.base/java.io=org.mucommander.commons.file \
                         --add-opens java.base/java.net=ALL-UNNAMED \
                         --add-opens java.transaction.xa/javax.transaction.xa=ALL-UNNAMED \
                         --add-opens java.management/javax.management=ALL-UNNAMED \
@@ -443,10 +975,22 @@ task macAppImage(dependsOn: 'createBundlesDir', type: Exec) {
                         --add-opens java.security.jgss/org.ietf.jgss=ALL-UNNAMED \
                         --add-opens java.sql/java.sql=ALL-UNNAMED \
                         --add-opens java.base/sun.net.www.protocol.http=ALL-UNNAMED \
-                        --add-opens java.base/sun.net.www.protocol.https=ALL-UNNAMED', \
+                        --add-opens java.base/sun.net.www.protocol.https=ALL-UNNAMED \
+                        --add-reads org.mucommander.protocol.gcs=ALL-UNNAMED \
+                        --add-reads org.mucommander.protocol.gdrive=ALL-UNNAMED \
+                        --add-reads org.mucommander.protocol.dropbox=ALL-UNNAMED \
+                        --add-reads org.mucommander.protocol.onedrive=ALL-UNNAMED \
+                        --add-reads org.mucommander.protocol.s3=ALL-UNNAMED \
+                        --add-reads org.mucommander.protocol.registry=ALL-UNNAMED \
+                        --add-reads org.mucommander.format.zip=zip4j \
+                        --add-reads org.mucommander.archiver=zip4j \
+                        --add-reads org.mucommander.os.macos=ALL-UNNAMED \
+                        --add-reads org.mucommander.os.linux=ALL-UNNAMED \
+                        --add-reads org.mucommander.os.win=ALL-UNNAMED \
+                        --add-reads org.mucommander.os.openvms=ALL-UNNAMED', \
                 '--mac-package-identifier', 'com.mucommander.muCommander', \
                 '--type', 'app-image', \
-                '--dest', "${buildDir}", \
+                '--dest', layout.buildDirectory.file(".").get().asFile, \
                 '--mac-package-signing-prefix', 'com.mucommander.', \
                 '--mac-signing-key-user-name', project.ext.identity, \
                 '--verbose'
@@ -460,74 +1004,117 @@ task macAppImage(dependsOn: 'createBundlesDir', type: Exec) {
     commandLine jpackageCommand
 
     doLast {
+       def execOps = project.services.get(ExecOperations)
        copy {
           from "package"
           include "readme.txt"
-          into "${buildDir}/muCommander.app/Contents/Resources"
+          into layout.buildDirectory.file("muCommander.app/Contents/Resources").get().asFile
        }
-       delete("${buildDir}/muCommander.app/Contents/app/run.bat")
-       delete("${buildDir}/muCommander.app/Contents/app/run.sh")
-       delete("${buildDir}/muCommander.app/Contents/app/system-libs")
-       delete fileTree(dir: "${buildDir}/muCommander.app/Contents/app/bundle/", include: 'osgiaas*')
-       delete fileTree(dir: "${buildDir}/muCommander.app/Contents/app/bundle/", include: 'jline*')
-       delete fileTree(dir: "${buildDir}/muCommander.app/Contents/app/bundle/", include: 'junit*')
-       delete fileTree(dir: "${buildDir}/muCommander.app/Contents/app/bundle/", include: 'hamcrest*')
-       delete fileTree(dir: "${buildDir}/muCommander.app/Contents/app/bundle/", include: 'mucommander-os-linux*')
-       delete fileTree(dir: "${buildDir}/muCommander.app/Contents/app/bundle/", include: 'mucommander-os-win*')
-       delete fileTree(dir: "${buildDir}/muCommander.app/Contents/app/bundle/", include: 'mucommander-os-openvms*')
-       exec {
-          executable "package/osx/muCommander-post-image.sh"
+       // Delete unwanted OS-specific modules from the app
+       delete fileTree(dir: layout.buildDirectory.file("muCommander.app/Contents/app").get().asFile, include: 'mucommander-os-linux*')
+       delete fileTree(dir: layout.buildDirectory.file("muCommander.app/Contents/app").get().asFile, include: 'mucommander-os-win*')
+       delete fileTree(dir: layout.buildDirectory.file("muCommander.app/Contents/app").get().asFile, include: 'mucommander-os-openvms*')
+       execOps.exec {
+           executable("package/osx/muCommander-post-image.sh")
        }
        if (project.ext.identity?.trim()) {
-         exec {
-           workingDir "${rootDir}"
-           executable 'java'
-           args '-jar', 'package/osx/SignPackage-1.0-jar-with-dependencies.jar', '-d', "${buildDir}/muCommander.app/Contents/app/bundle", '-t', '-r', '-k', project.ext.identity, '-e', 'package/osx/mucommander-entitlements'
+         execOps.exec {
+           workingDir("${rootDir}")
+           executable('java')
+           args = ['-jar', 'package/osx/SignPackage-1.0-jar-with-dependencies.jar', '-d', layout.buildDirectory.file("muCommander.app/Contents/app").get().asFile, '-t', '-r', '-k', project.ext.identity, '-e', 'package/osx/mucommander-entitlements']
          }
-         exec {
-           workingDir "${rootDir}"
-           executable 'java'
-           args '-jar', 'package/osx/SignPackage-1.0-jar-with-dependencies.jar', '-d', "${buildDir}/muCommander.app/Contents/app", '-t', '-r', '-k', project.ext.identity, '-e', 'package/osx/mucommander-entitlements'
+         execOps.exec {
+           workingDir("${rootDir}")
+           executable('/usr/bin/codesign')
+           args = ['--entitlements', 'package/osx/mucommander-entitlements', '--options', 'runtime', '--deep', '--timestamp', '-s', project.ext.identity, '-f', layout.buildDirectory.file("muCommander.app/Contents/MacOS/muCommander").get().asFile]
          }
-         exec {
-           workingDir "${rootDir}"
-           executable '/usr/bin/codesign'
-           args '--entitlements', 'package/osx/mucommander-entitlements', '--options', 'runtime', '--deep', '--timestamp', '-s', project.ext.identity, '-f', "${buildDir}/muCommander.app/Contents/MacOS/muCommander"
-         }
-         exec {
-           workingDir "${rootDir}"
-           executable '/usr/bin/codesign'
-           args '--entitlements', 'package/osx/mucommander-entitlements', '--options', 'runtime', '--deep', '--timestamp', '-s', project.ext.identity, '-f', "${buildDir}/muCommander.app"
+         execOps.exec {
+           workingDir("${rootDir}")
+           executable('/usr/bin/codesign')
+           args = ['--entitlements', 'package/osx/mucommander-entitlements', '--options', 'runtime', '--deep', '--timestamp', '-s', project.ext.identity, '-f', layout.buildDirectory.file("muCommander.app").get().asFile]
          }
        }
     }
 }
 
-task dmg(dependsOn: 'macAppImage', type: Exec) {
+tasks.register('dmg', Exec) {
+    dependsOn 'macAppImage'
     group = 'Installer'
     description = 'Creates DMG macOS package (use -PskipDmgSign to create DMG without signing)'
 
     workingDir "${projectDir}"
     commandLine 'jpackage', \
-                '--app-image', "${buildDir}/muCommander.app", \
-                '--app-version', project.version+'-'+project.ext.release+'-'+project.ext.arch, \
+                '--app-image', layout.buildDirectory.file('muCommander.app').get().asFile, \
+                '--app-version', project.version, \
                 '--license-file', 'package/license.txt', \
                 '--about-url', 'https://www.mucommander.com', \
-                '--dest', "${buildDir}/distributions"
+                '--dest', layout.buildDirectory.file("distributions").get().asFile
+
+    doLast {
+        def defaultDmg = file(layout.buildDirectory.file("distributions/muCommander-${project.version}.dmg").get().asFile)
+        if (!defaultDmg.exists()) {
+            throw new GradleException("Source DMG not found: ${defaultDmg.absolutePath}")
+        }
+
+        def targetDmg = file(layout.buildDirectory.file("distributions/mucommander-${project.version}-${project.ext.release}-${project.ext.arch}.dmg").get().asFile)
+        if (!defaultDmg.renameTo(targetDmg)) {
+            throw new GradleException("Failed to rename DMG from ${defaultDmg.name} to ${targetDmg.name}")
+        }
+
+        println "Created: ${targetDmg.name}"
+    }
 }
 
-task linuxAppImage(dependsOn: 'createBundlesDir', type: Exec) {
+// Disable macAppBundle plugin tasks by default to avoid conflict with the dmg task above
+// To create noarch DMG, explicitly run: ./gradlew createDmg
+def macAppBundleTaskNames = ['createDmg', 'copyBackgroundImage', 'copyIcon', 'copyStub', 'bundleJRE',
+                              'copyToResourcesJava', 'generatePlist', 'generatePkgInfo', 'createApp',
+                              'createAppZip', 'codeSign', 'runSetFile']
+tasks.matching { it.name in macAppBundleTaskNames }.configureEach {
+    enabled = gradle.startParameter.taskNames.contains('createDmg') ||
+              gradle.startParameter.taskNames.contains(':createDmg')
+}
+
+// Add JAR signing for noarch DMG after JARs are copied
+tasks.matching { it.name == 'copyToResourcesJava' }.configureEach {
+    // Declare signing inputs to invalidate task when identity/tools change
+    inputs.property('signingIdentity', project.ext.identity ?: '')
+    inputs.property('skipDmgSign', project.hasProperty('skipDmgSign'))
+    inputs.file('package/osx/SignPackage-1.0-jar-with-dependencies.jar')
+    inputs.file('package/osx/mucommander-entitlements')
+
+    doLast {
+        if (!project.hasProperty('skipDmgSign') && project.ext.identity?.trim()) {
+            def execOps = project.services.get(ExecOperations)
+            execOps.exec {
+                workingDir(rootDir)
+                executable('java')
+                args = ['-jar', 'package/osx/SignPackage-1.0-jar-with-dependencies.jar', '-d', layout.buildDirectory.file("${macAppBundle.appOutputDir}/${macAppBundle.appName}.app/Contents/Java").get().asFile, '-t', '-r', '-k', project.ext.identity, '-e', 'package/osx/mucommander-entitlements']
+            }
+        }
+    }
+}
+
+tasks.register('linuxAppImage', Exec) {
+    dependsOn 'createJpmsPackaging'
     workingDir "${projectDir}"
+
+    // Clean existing app before creating new one
+    doFirst {
+        delete(layout.buildDirectory.file('muCommander').get().asFile)
+    }
+
     commandLine 'jpackage', \
-                '--input', 'build/osgi/', \
+                '--module-path', 'build/jpms/', \
+                '--module', 'org.mucommander/com.mucommander.main.muCommander', \
                 '--name', 'muCommander', \
                 '--app-version', project.version, \
-                '--main-jar', 'mucommander-'+project.version+'.jar', \
-                '--main-class', 'com.mucommander.main.muCommander', \
-                '--java-options', '--add-opens java.base/java.io=ALL-UNNAMED \
+                '--java-options', '-cp $APPDIR/mods/lib/* \
+                                   --add-modules ALL-MODULE-PATH,jdk.httpserver \
+                                   --add-opens java.base/java.io=org.mucommander.commons.file \
                                    --add-opens java.desktop/sun.awt.X11=ALL-UNNAMED \
                                    --add-opens java.base/java.net=ALL-UNNAMED \
-                                   --add-opens java.desktop/javax.swing.plaf.basic=ALL-UNNAMED \
+                                   --add-opens java.desktop/javax.swing.plaf.basic=org.mucommander.core \
                                    --add-opens java.transaction.xa/javax.transaction.xa=ALL-UNNAMED \
                                    --add-opens java.management/javax.management=ALL-UNNAMED \
                                    --add-opens java.rmi/java.rmi=ALL-UNNAMED \
@@ -536,48 +1123,56 @@ task linuxAppImage(dependsOn: 'createBundlesDir', type: Exec) {
                                    --add-opens java.base/sun.net.www.protocol.http=ALL-UNNAMED \
                                    --add-opens java.base/sun.net.www.protocol.https=ALL-UNNAMED \
                                    --add-opens jdk.httpserver/com.sun.net.httpserver=ALL-UNNAMED \
-                                   --add-opens java.compiler/javax.lang.model.element=ALL-UNNAMED', \
+                                   --add-opens java.compiler/javax.lang.model.element=ALL-UNNAMED \
+                                   --add-reads org.mucommander.protocol.gcs=ALL-UNNAMED \
+                                   --add-reads org.mucommander.protocol.gdrive=ALL-UNNAMED \
+                                   --add-reads org.mucommander.protocol.dropbox=ALL-UNNAMED \
+                                   --add-reads org.mucommander.protocol.onedrive=ALL-UNNAMED \
+                                   --add-reads org.mucommander.protocol.s3=ALL-UNNAMED \
+                                   --add-reads org.mucommander.protocol.registry=ALL-UNNAMED \
+                                   --add-reads org.mucommander.format.sevenzip=sevenzipjbindings \
+                                   --add-reads org.mucommander.format.sevenzip=sevenzipjbinding \
+                                   --add-reads org.mucommander.format.sevenzip=ALL-UNNAMED \
+                                   --add-reads org.mucommander.format.zip=zip4j \
+                                   --add-reads org.mucommander.archiver=zip4j \
+                                   --add-reads org.mucommander.os.linux=ALL-UNNAMED', \
                 '--type', 'app-image', \
                 '--runtime-image', 'jre/linux/'+project.ext.arch, \
-                '--dest', "${buildDir}"
+                '--dest', layout.buildDirectory.file(".").get().asFile
     doLast {
         copy {
            from "package"
            include "license.txt"
            include "readme.txt"
-           into "${buildDir}/muCommander/lib/app"
+           into layout.buildDirectory.file("muCommander/lib/app").get().asFile
         }
-        delete fileTree(dir: "${buildDir}/muCommander/lib/app/bundle/", include: 'osgiaas*')
-        delete fileTree(dir: "${buildDir}/muCommander/lib/app/bundle/", include: 'jline*')
-        delete fileTree(dir: "${buildDir}/muCommander/lib/app/bundle/", include: 'junit*')
-        delete fileTree(dir: "${buildDir}/muCommander/lib/app/bundle/", include: 'hamcrest*')
-        delete fileTree(dir: "${buildDir}/muCommander/lib/app/bundle/", include: 'mucommander-os-win*')
-        delete fileTree(dir: "${buildDir}/muCommander/lib/app/bundle/", include: 'mucommander-os-macos*')
-        delete fileTree(dir: "${buildDir}/muCommander/lib/app/bundle/", include: 'mucommander-os-openvms*')
-        delete("${buildDir}/muCommander/lib/app/run.bat")
-        delete("${buildDir}/muCommander/lib/app/run.sh")
-        delete("${buildDir}/muCommander/lib/app/system-libs")
+        // Delete unwanted OS-specific modules
+        delete fileTree(dir: layout.buildDirectory.file("muCommander/lib/app").get().asFile, include: 'mucommander-os-win*')
+        delete fileTree(dir: layout.buildDirectory.file("muCommander/lib/app").get().asFile, include: 'mucommander-os-macos*')
+        delete fileTree(dir: layout.buildDirectory.file("muCommander/lib/app").get().asFile, include: 'mucommander-os-openvms*')
     }
 }
 
-task rpm(dependsOn: 'linuxAppImage', type: Exec) {
+tasks.register('rpm', Exec) {
+    dependsOn 'linuxAppImage'
     group = 'Installer'
     description = 'Creates RPM linux package'
 
     workingDir "${projectDir}"
     commandLine 'jpackage', \
                 '--type', 'rpm', \
-                '--app-image', "${buildDir}/muCommander", \
+                '--app-image', layout.buildDirectory.file("muCommander").get().asFile, \
                 '--app-version', project.version, \
                 '--license-file', 'package/license.txt', \
                 '--about-url', 'https://www.mucommander.com', \
-                '--dest', "${buildDir}/distributions", \
+                '--dest', layout.buildDirectory.file("distributions").get().asFile, \
                 '--icon', 'mucommander-core/src/main/resources/images/mucommander/icon128_24.png', \
                 '--linux-app-category', 'Application;FileManager;Utility;'
 }
 
 
-task deb(dependsOn: 'linuxAppImage', type: Exec) {
+tasks.register('deb', Exec) {
+    dependsOn 'linuxAppImage'
     group = 'Installer'
     description = 'Creates DEB linux package'
 
@@ -585,11 +1180,11 @@ task deb(dependsOn: 'linuxAppImage', type: Exec) {
     commandLine 'jpackage', \
                 '--type', 'deb', \
                 '--description', 'a lightweight, cross-platform file manager', \
-                '--app-image', "${buildDir}/muCommander", \
+                '--app-image', layout.buildDirectory.file("muCommander").get().asFile, \
                 '--app-version', project.version, \
                 '--license-file', 'package/license.txt', \
                 '--about-url', 'https://www.mucommander.com', \
-                '--dest', "${buildDir}/distributions", \
+                '--dest', layout.buildDirectory.file("distributions").get().asFile, \
                 '--icon', 'mucommander-core/src/main/resources/images/mucommander/icon128_24.png', \
                 '--linux-deb-maintainer', 'arik.hadas1@gmail.com', \
                 '--linux-app-category', 'utils', \
@@ -597,17 +1192,25 @@ task deb(dependsOn: 'linuxAppImage', type: Exec) {
                 '--linux-menu-group', 'Application;FileManager;Utility;'
 }
 
-task winAppImage(dependsOn: 'createBundlesDir', type: Exec) {
+tasks.register('winAppImage', Exec) {
+    dependsOn 'createJpmsPackaging'
     workingDir "${projectDir}"
+
+    // Clean existing app before creating new one
+    doFirst {
+        delete(layout.buildDirectory.file("muCommander").get().asFile)
+    }
+
     commandLine 'jpackage', \
-                '--input', "${buildDir}/osgi/", \
+                '--module-path', layout.buildDirectory.file("jpms").get().asFile, \
+                '--module', 'org.mucommander/com.mucommander.main.muCommander', \
                 '--name', 'muCommander', \
                 '--app-version', project.version, \
-                '--main-jar', 'mucommander-'+project.version+'.jar', \
-                '--main-class', 'com.mucommander.main.muCommander', \
                 '--java-options', \
-                '--add-opens java.desktop/javax.swing.plaf.basic=ALL-UNNAMED \
-                    --add-opens java.base/java.io=ALL-UNNAMED \
+                '-cp $APPDIR/mods/lib/* \
+                    --add-modules ALL-MODULE-PATH,jdk.httpserver \
+                    --add-opens java.desktop/javax.swing.plaf.basic=org.mucommander.core \
+                    --add-opens java.base/java.io=org.mucommander.commons.file \
                     --add-opens java.base/java.net=ALL-UNNAMED \
                     --add-opens java.transaction.xa/javax.transaction.xa=ALL-UNNAMED \
                     --add-opens java.management/javax.management=ALL-UNNAMED \
@@ -616,43 +1219,47 @@ task winAppImage(dependsOn: 'createBundlesDir', type: Exec) {
                     --add-opens java.sql/java.sql=ALL-UNNAMED \
                     --add-opens java.base/sun.net.www.protocol.http=ALL-UNNAMED \
                     --add-opens java.base/sun.net.www.protocol.https=ALL-UNNAMED \
-                    --add-opens java.compiler/javax.lang.model.element=ALL-UNNAMED', \
+                    --add-opens java.compiler/javax.lang.model.element=ALL-UNNAMED \
+                    --add-reads org.mucommander.protocol.gcs=ALL-UNNAMED \
+                    --add-reads org.mucommander.protocol.gdrive=ALL-UNNAMED \
+                    --add-reads org.mucommander.protocol.dropbox=ALL-UNNAMED \
+                    --add-reads org.mucommander.protocol.onedrive=ALL-UNNAMED \
+                    --add-reads org.mucommander.protocol.s3=ALL-UNNAMED \
+                    --add-reads org.mucommander.protocol.registry=ALL-UNNAMED \
+                    --add-reads org.mucommander.format.zip=zip4j \
+                    --add-reads org.mucommander.archiver=zip4j \
+                    --add-reads org.mucommander.os.win=ALL-UNNAMED', \
                 '--type', 'app-image', \
                 '--runtime-image', 'jre/win/'+project.ext.arch, \
-                '--dest', "${buildDir}", \
+                '--dest', layout.buildDirectory.file(".").get().asFile, \
                 '--resource-dir', 'package/windows/'
     doLast {
         copy {
            from "package"
            include "license.txt"
            include "readme.txt"
-           into "${buildDir}/muCommander/"
+           into layout.buildDirectory.file("muCommander").get().asFile
         }
-        delete("${buildDir}/muCommander/app/run.bat")
-        delete("${buildDir}/muCommander/app/run.sh")
-        delete("${buildDir}/muCommander/app/system-libs")
-        delete fileTree(dir: "${buildDir}/muCommander/app/bundle/", include: 'osgiaas*')
-        delete fileTree(dir: "${buildDir}/muCommander/app/bundle/", include: 'jline*')
-        delete fileTree(dir: "${buildDir}/muCommander/app/bundle/", include: 'junit*')
-        delete fileTree(dir: "${buildDir}/muCommander/app/bundle/", include: 'hamcrest*')
-        delete fileTree(dir: "${buildDir}/muCommander/app/bundle/", include: 'mucommander-os-linux*')
-        delete fileTree(dir: "${buildDir}/muCommander/app/bundle/", include: 'mucommander-os-macos*')
-        delete fileTree(dir: "${buildDir}/muCommander/app/bundle/", include: 'mucommander-os-openvms*')
+        // Delete unwanted OS-specific modules
+        delete fileTree(dir: layout.buildDirectory.file("muCommander/app").get().asFile, include: 'mucommander-os-linux*')
+        delete fileTree(dir: layout.buildDirectory.file("muCommander/app").get().asFile, include: 'mucommander-os-macos*')
+        delete fileTree(dir: layout.buildDirectory.file("muCommander/app").get().asFile, include: 'mucommander-os-openvms*')
     }
 }
 
-task msi(dependsOn: 'winAppImage', type: Exec) {
+tasks.register('msi', Exec) {
+    dependsOn 'winAppImage'
     group = 'Installer'
     description = 'Creates MSI windows package'
 
     workingDir "${projectDir}"
     commandLine 'jpackage', \
                 '--type', 'msi', \
-                '--app-image', "${buildDir}/muCommander", \
-                '--license-file', "${buildDir}/muCommander/license.txt", \
+                '--app-image', layout.buildDirectory.file("muCommander").get().asFile, \
+                '--license-file', layout.buildDirectory.file("muCommander/license.txt").get().asFile, \
                 '--app-version', project.version, \
                 '--about-url', 'https://www.mucommander.com', \
-                '--dest', "${buildDir}/distributions", \
+                '--dest', layout.buildDirectory.file("distributions").get().asFile, \
                 '--win-menu', \
                 '--win-shortcut', \
                 '--win-shortcut-prompt', \
@@ -661,7 +1268,8 @@ task msi(dependsOn: 'winAppImage', type: Exec) {
                 '--win-menu-group', "muCommander"
 }
 
-configurations.default.canBeResolved=true
+// TODO: fix portable and noarch
+//configurations.default.canBeResolved=true
 
 macAppBundle {
     appName = "muCommander"
@@ -669,6 +1277,8 @@ macAppBundle {
     mainClassName = "com.mucommander.main.muCommander"
     appStyle = "universalJavaApplicationStub"
     bundleJRE = false
+    // 'default' is not resolvable in modern Gradle; use the resolvable runtime classpath instead
+    runtimeConfigurationName = "runtimeClasspath"
     bundleIdentifier = "com.mucommander.muCommander"
     jvmVersion = "1.6+"
     icon = "package/osx/icon.icns"
@@ -748,32 +1358,4 @@ macAppBundle {
     javaExtrasList.add("java.base/sun.net.www.protocol.http=ALL-UNNAMED")
     javaExtrasList.add("--add-opens")
     javaExtrasList.add("java.base/sun.net.www.protocol.https=ALL-UNNAMED")
-}
-
-copyToResourcesJava.dependsOn createBundlesDir
-copyToResourcesJava.doLast {
-    copy {
-        from "build/osgi"
-        include 'app/**'
-        include 'bundle/**'
-        include 'conf/**'
-        exclude 'bundle/osgiaas*'
-        exclude 'bundle/jline*'
-        exclude 'bundle/mucommander-os-linux*'
-        exclude 'bundle/mucommander-os-openvms*'
-        exclude 'bundle/mucommander-os-win*'
-        into project.file("${->project.buildDir}/${->project.macAppBundle.appOutputDir}/${->project.macAppBundle.appName}.app/Contents/${->project.macAppBundle.jarSubdir}")
-    }
-    if (project.ext.identity?.trim()) {
-      exec {
-        workingDir "${rootDir}"
-        executable 'java'
-        args '-jar', 'package/osx/SignPackage-1.0-jar-with-dependencies.jar', '-d', "${->project.buildDir}/${->project.macAppBundle.appOutputDir}/${->project.macAppBundle.appName}.app/Contents/Java/bundle", '-t', '-r', '-k', project.ext.identity, '-e', 'package/osx/mucommander-entitlements'
-      }
-      exec {
-        workingDir "${rootDir}"
-        executable 'java'
-        args '-jar', 'package/osx/SignPackage-1.0-jar-with-dependencies.jar', '-d', "${->project.buildDir}/${->project.macAppBundle.appOutputDir}/${->project.macAppBundle.appName}.app/Contents/Java", '-t', '-r', '-k', project.ext.identity, '-e', 'package/osx/mucommander-entitlements'
-      }
-   }
 }

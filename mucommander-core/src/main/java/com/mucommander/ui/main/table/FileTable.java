@@ -17,6 +17,60 @@
 
 package com.mucommander.ui.main.table;
 
+import com.mucommander.commons.collections.Enumerator;
+import com.mucommander.commons.conf.ConfigurationEvent;
+import com.mucommander.commons.conf.ConfigurationListener;
+import com.mucommander.commons.file.AbstractFile;
+import com.mucommander.commons.file.util.FileSet;
+import com.mucommander.commons.util.LocaleUtils;
+import com.mucommander.conf.MuConfigurations;
+import com.mucommander.conf.MuPreference;
+import com.mucommander.conf.MuPreferences;
+import com.mucommander.core.desktop.DesktopManager;
+import com.mucommander.desktop.ActionType;
+import com.mucommander.job.impl.MoveJob;
+import com.mucommander.text.CustomDateFormat;
+import com.mucommander.text.SizeFormat;
+import com.mucommander.ui.action.ActionId;
+import com.mucommander.ui.action.ActionKeymap;
+import com.mucommander.ui.action.ActionManager;
+import com.mucommander.ui.action.MuAction;
+import com.mucommander.ui.action.impl.MarkSelectedFileAction;
+import com.mucommander.ui.action.impl.RefreshAction;
+import com.mucommander.ui.dialog.file.AbstractCopyDialog;
+import com.mucommander.ui.dialog.file.FileCollisionDialog;
+import com.mucommander.ui.event.ActivePanelListener;
+import com.mucommander.ui.event.TableSelectionListener;
+import com.mucommander.ui.icon.FileIcons;
+import com.mucommander.ui.icon.IconManager;
+import com.mucommander.ui.laf.AquaDarkMode;
+import com.mucommander.ui.main.FolderPanel;
+import com.mucommander.ui.main.MainFrame;
+import com.mucommander.ui.main.menu.TablePopupMenu;
+import com.mucommander.ui.quicksearch.QuickSearch;
+import com.mucommander.ui.theme.ColorChangedEvent;
+import com.mucommander.ui.theme.FontChangedEvent;
+import com.mucommander.ui.theme.Theme;
+import com.mucommander.ui.theme.ThemeListener;
+import com.mucommander.ui.theme.ThemeManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import javax.swing.BorderFactory;
+import javax.swing.DefaultCellEditor;
+import javax.swing.InputMap;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.table.JTableHeader;
+import javax.swing.table.TableCellRenderer;
+import javax.swing.table.TableColumn;
+import javax.swing.table.TableColumnModel;
 import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
@@ -32,62 +86,6 @@ import java.awt.event.MouseListener;
 import java.awt.event.MouseMotionListener;
 import java.util.Iterator;
 import java.util.WeakHashMap;
-
-import javax.swing.BorderFactory;
-import javax.swing.DefaultCellEditor;
-import javax.swing.InputMap;
-import javax.swing.JComponent;
-import javax.swing.JLabel;
-import javax.swing.JTable;
-import javax.swing.JTextField;
-import javax.swing.KeyStroke;
-import javax.swing.ListSelectionModel;
-import javax.swing.SwingConstants;
-import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
-import javax.swing.table.JTableHeader;
-import javax.swing.table.TableCellRenderer;
-import javax.swing.table.TableColumn;
-import javax.swing.table.TableColumnModel;
-
-import com.mucommander.ui.action.ActionId;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import com.mucommander.commons.collections.Enumerator;
-import com.mucommander.commons.conf.ConfigurationEvent;
-import com.mucommander.commons.conf.ConfigurationListener;
-import com.mucommander.commons.file.AbstractFile;
-import com.mucommander.commons.file.util.FileSet;
-import com.mucommander.commons.util.LocaleUtils;
-import com.mucommander.conf.MuConfigurations;
-import com.mucommander.conf.MuPreference;
-import com.mucommander.conf.MuPreferences;
-import com.mucommander.core.desktop.DesktopManager;
-import com.mucommander.desktop.ActionType;
-import com.mucommander.job.impl.MoveJob;
-import com.mucommander.text.CustomDateFormat;
-import com.mucommander.text.SizeFormat;
-import com.mucommander.ui.action.ActionKeymap;
-import com.mucommander.ui.action.ActionManager;
-import com.mucommander.ui.action.MuAction;
-import com.mucommander.ui.action.impl.MarkSelectedFileAction;
-import com.mucommander.ui.action.impl.RefreshAction;
-import com.mucommander.ui.dialog.file.AbstractCopyDialog;
-import com.mucommander.ui.dialog.file.FileCollisionDialog;
-import com.mucommander.ui.event.ActivePanelListener;
-import com.mucommander.ui.event.TableSelectionListener;
-import com.mucommander.ui.icon.FileIcons;
-import com.mucommander.ui.icon.IconManager;
-import com.mucommander.ui.main.FolderPanel;
-import com.mucommander.ui.main.MainFrame;
-import com.mucommander.ui.main.menu.TablePopupMenu;
-import com.mucommander.ui.quicksearch.QuickSearch;
-import com.mucommander.ui.theme.ColorChangedEvent;
-import com.mucommander.ui.theme.FontChangedEvent;
-import com.mucommander.ui.theme.Theme;
-import com.mucommander.ui.theme.ThemeListener;
-import com.mucommander.ui.theme.ThemeManager;
 
 
 /**
@@ -290,21 +288,24 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
      * Sets client properties on this table's JTableHeader to indicate the current sort criterion/column and sort order
      * (ascending or descending). These properties allow macOS X/Java under Mac OS X 10.5 (Leopard) and up to render
      * the headers accordingly, instead of having to use a {@link FileTableHeaderRenderer custom header renderer}.
+     *
+     * <p>The properties are cleared when the native headers are replaced by the custom renderer in the
+     * dark appearance of macOS, see {@link #createHeaderRenderer()}.</p>
      */
     private void setTableHeaderRenderingProperties() {
         JTableHeader tableHeader = getTableHeader();
         if (tableHeader==null)
             return;
 
-        boolean isActiveTable = isActiveTable();
+        boolean showHeaderSortIndicator = isActiveTable() && !AquaDarkMode.isActive();
 
         // Highlights the selected column
-        tableHeader.putClientProperty("JTableHeader.selectedColumn", isActiveTable
+        tableHeader.putClientProperty("JTableHeader.selectedColumn", showHeaderSortIndicator
                 ? convertColumnIndexToView(sortInfo.getCriterion().ordinal())
                         : null);
 
         // Displays an ascending/descending arrow
-        tableHeader.putClientProperty("JTableHeader.sortDirection", isActiveTable
+        tableHeader.putClientProperty("JTableHeader.sortDirection", showHeaderSortIndicator
                 ? sortInfo.getAscendingOrder()?"ascending":"decending"      // 'decending' is misspelled but this is OK
                     : null);
 
@@ -346,6 +347,8 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
      *
      * The native Look and Feel on macOS (since Mac OS X 10.5) is able to indicate the sort criterion and sort order
      * by setting client properties, otherwise a {@link FileTableHeaderRenderer custom header renderer} is needed.
+     * The latter is also needed in the dark appearance of the native Look and Feel, as its headers cannot be
+     * rendered properly then (see {@link AquaDarkMode}).
      *
      * @return a FileTableHeaderRenderer that can be set on a {@link TableColumn} to indicate sort criterion and sort order.
      * Might be <code>null</code> if no renderer is needed.
@@ -353,8 +356,7 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
     static FileTableHeaderRenderer createHeaderRenderer() {
         // The native Look and Feel on macOS (since Mac OS x 10.5) is the only one that consumes client properties
         // and doesn't require a customer header renderer
-        String className = UIManager.getLookAndFeel().getClass().getName();
-        return className.startsWith("com.apple.laf") ? null : new FileTableHeaderRenderer();
+        return AquaDarkMode.isAquaLookAndFeel() && !AquaDarkMode.isActive() ? null : new FileTableHeaderRenderer();
     }
 
 
@@ -1409,6 +1411,20 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
                 setRowMarked(rowNum, !tableModel.isRowMarked(rowNum));
             }
         }
+        else if (DesktopManager.isForwardMouseButton(e)){
+            folderPanel.focusTable();
+            MuAction actionForward = ActionManager.getActionInstance(ActionType.GoForward, mainFrame);
+            if (actionForward.isEnabled()) {
+                actionForward.performAction();
+            }
+        }
+        else if (DesktopManager.isBackMouseButton(e)){
+            folderPanel.focusTable();
+            MuAction actionBack = ActionManager.getActionInstance(ActionType.GoBack, mainFrame);
+            if (actionBack.isEnabled()) {
+                actionBack.performAction();
+            }
+        }
     }
 
     public void mouseReleased(MouseEvent e) {
@@ -1940,12 +1956,14 @@ public class FileTable extends JTable implements MouseListener, MouseMotionListe
     }
 
     /**
-     * Updates the header renderer of each column according to {@link FileTable#createHeaderRenderer}
+     * Updates the header renderer of each column according to {@link FileTable#createHeaderRenderer}, and the
+     * client properties of the header that go with it.
      */
     public void updateHeaderRenderer() {
         FileTableHeaderRenderer renderer = FileTable.createHeaderRenderer();
         Iterator<TableColumn> columns = getFileTableColumnModel().getAllColumns();
         while (columns.hasNext())
             columns.next().setHeaderRenderer(renderer);
+        setTableHeaderRenderingProperties();
     }
 }

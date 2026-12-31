@@ -200,9 +200,10 @@ public class FocusDialog extends JDialog implements WindowListener {
         if (locationRelativeComp == null) {
             DialogToolkit.centerOnScreen(this);
         } else {
-            setLocation(
-                    locationRelativeComp.getX() + (locationRelativeComp.getWidth() - getWidth()) / 2,
-                    locationRelativeComp.getY() + (locationRelativeComp.getHeight() - getHeight()) / 2);
+            // Must be called after pack() so the final size is used. Unlike manual getX()/getY() arithmetic, this
+            // uses the component's on-screen location (and falls back to the owner window), which also behaves
+            // correctly on Wayland compositors (e.g. KDE) that don't center dialogs on their parent by themselves.
+            setLocationRelativeTo(locationRelativeComp);
         }
         setVisible(true);
     }
