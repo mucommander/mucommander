@@ -36,6 +36,7 @@ import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
 import com.formdev.flatlaf.FlatLightLaf;
+import com.formdev.flatlaf.FlatSystemProperties;
 import com.formdev.flatlaf.util.UIScale;
 import com.mucommander.core.desktop.DesktopManager;
 import com.mucommander.desktop.DefaultDesktopAdapter;
@@ -357,6 +358,12 @@ public class UIScalingTest {
      */
     @Test
     public void testScaleFactorsAreMeasuredAgainOnTheFontsThatGtkReplaces() throws Exception {
+        // FlatLaf's live user scale factor is what this test takes the expected one from: it derives it from the fonts
+        // only when its automatic UI scaling is enabled, and keeps it at 1 otherwise, which would leave nothing to check
+        if (!FlatSystemProperties.getBoolean(FlatSystemProperties.UI_SCALE_ENABLED, true))
+            throw new SkipException("FlatLaf's UI scaling is disabled (" + FlatSystemProperties.UI_SCALE_ENABLED
+                    + "), so it derives no user scale factor from the fonts");
+
         System.clearProperty("flatlaf.uiScale");
         UIManager.setLookAndFeel(new FakeGtkLookAndFeel());
         DesktopManager.registerAdapter(new FixedScaleDesktopAdapter());
