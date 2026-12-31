@@ -194,10 +194,10 @@ public class MainFrame implements LocationListener {
 
     /**
      * Applies the current UI scale and look &amp; feel again to this frame if they have changed since the frame
-     * started being built, on the event dispatch thread. Called once the components are created and once the frame
-     * is registered in the {@link WindowManager}, as global refreshes do not reach a frame in between. It is harmless
-     * to call it at any time: components that do not exist yet are skipped, they are sized for the scale in effect
-     * when created.
+     * started being built, on the event dispatch thread. Called as the components are created, as global refreshes do
+     * not reach a frame before it is registered in the {@link WindowManager}, which then calls
+     * {@link #refreshAfterRegistration()} instead. It is harmless to call it at any time: components that do not exist
+     * yet are skipped, they are sized for the scale in effect when created.
      */
     public void refreshScaleIfStale() {
         boolean scaleStale = isScaleStale();
@@ -205,33 +205,53 @@ public class MainFrame implements LocationListener {
         if (!scaleStale && !lookAndFeelStale)
             return;
 
-        SwingUtilities.invokeLater(() -> {
-            if (lookAndFeelStale) {
-                // The header renderers depend on the look & feel, and are chosen before the UI is updated, as in
-                // WindowManager#setLookAndFeel
-                updateFileTablesHeaderRenderer();
-                // Components that were not attached to the window when the look & feel was installed were not
-                // reached by the update of the windows' UI
-                SwingUtilities.updateComponentTreeUI(getJFrame());
-                // Installing the UI delegates registers the split panes' accessibility shortcuts again
-                disableSplitPaneShortcuts();
-            }
-            if (scaleStale) {
-                refreshFolderPanelsScale();
-                // The icon dimension is cached: recompute it before the row heights derive from it, as file icons
-                // would be clipped by rows sized for the previous scale
-                FileIcons.refreshIconDimension();
-                // The drive buttons' icons are loaded at the file icon dimension, which is up to date only now
-                refreshDriveButtonsIcon();
-                updateFileTablesRowHeight();
-                refreshStatusBarScale();
-                // Actions that were still being created when the scale change reloaded the action icons were missed,
-                // and kept the icons they loaded at the previous scale: reload them before the buttons are refreshed
-                ActionManager.reloadActionIcons(this);
-            }
-            // Margins depend on both the scale and the look & feel
-            refreshToolBarAndCommandBarScale();
-        });
+        SwingUtilities.invokeLater(() -> refreshScaleAndLookAndFeel(scaleStale, lookAndFeelStale));
+    }
+
+    /**
+     * Applies the current UI scale to this frame again, whether it looks stale or not, and the look &amp; feel if it has
+     * changed since the frame started being built, on the event dispatch thread. To be called once the frame is
+     * registered in the {@link WindowManager}, from which the global refreshes reach it.
+     * <p>
+     * {@link #refreshScaleIfStale()} is not enough then: it compares what the frame saw when it started being built with
+     * what is now, which cannot tell that the scale was different while a component was created in between, when it
+     * went up and back down before any refresh ran. Refreshing is idempotent, and brings the frame to the scale that is
+     * in effect once it is registered, whichever it went through. A change that follows is reached by the global
+     * refreshes, and one that precedes it is covered by this.
+     * </p>
+     */
+    public void refreshAfterRegistration() {
+        boolean lookAndFeelStale = isLookAndFeelStale();
+        SwingUtilities.invokeLater(() -> refreshScaleAndLookAndFeel(true, lookAndFeelStale));
+    }
+
+    /** Applies what is stale, on the event dispatch thread. */
+    private void refreshScaleAndLookAndFeel(boolean scaleStale, boolean lookAndFeelStale) {
+        if (lookAndFeelStale) {
+            // The header renderers depend on the look & feel, and are chosen before the UI is updated, as in
+            // WindowManager#setLookAndFeel
+            updateFileTablesHeaderRenderer();
+            // Components that were not attached to the window when the look & feel was installed were not
+            // reached by the update of the windows' UI
+            SwingUtilities.updateComponentTreeUI(getJFrame());
+            // Installing the UI delegates registers the split panes' accessibility shortcuts again
+            disableSplitPaneShortcuts();
+        }
+        if (scaleStale) {
+            refreshFolderPanelsScale();
+            // The icon dimension is cached: recompute it before the row heights derive from it, as file icons
+            // would be clipped by rows sized for the previous scale
+            FileIcons.refreshIconDimension();
+            // The drive buttons' icons are loaded at the file icon dimension, which is up to date only now
+            refreshDriveButtonsIcon();
+            updateFileTablesRowHeight();
+            refreshStatusBarScale();
+            // Actions that were still being created when the scale change reloaded the action icons were missed,
+            // and kept the icons they loaded at the previous scale: reload them before the buttons are refreshed
+            ActionManager.reloadActionIcons(this);
+        }
+        // Margins depend on both the scale and the look & feel
+        refreshToolBarAndCommandBarScale();
     }
 
     /**
