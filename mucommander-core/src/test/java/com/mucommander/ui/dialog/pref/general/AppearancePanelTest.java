@@ -21,27 +21,59 @@ import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
 
+import java.lang.reflect.Field;
+import java.util.Collections;
+import java.util.ResourceBundle;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import javax.swing.JComboBox;
 
 import org.testng.annotations.Test;
+import org.testng.annotations.AfterClass;
+import org.testng.annotations.BeforeClass;
 
 import com.mucommander.conf.AppearanceMode;
 import com.mucommander.conf.MuConfigurations;
 import com.mucommander.conf.MuPreference;
 import com.mucommander.conf.MuPreferences;
 import com.mucommander.conf.MuPreferencesAPI;
+import com.mucommander.translator.Translator;
+import com.mucommander.ui.laf.AppearanceModeControl;
 
 public class AppearancePanelTest {
+    private final String[] translatorFields = { "dictionaryBundle", "languagesBundle", "availableLanguages" };
+    private final Object[] previousTranslatorValues = new Object[translatorFields.length];
     private static final String LIGHT = "com.formdev.flatlaf.FlatLightLaf";
     private static final String DARK = "com.formdev.flatlaf.FlatDarkLaf";
+    private static final String CUSTOM = "custom.LookAndFeel";
     private static final UIManager.LookAndFeelInfo[] OPTIONS = {
             new UIManager.LookAndFeelInfo("Light", LIGHT),
-            new UIManager.LookAndFeelInfo("Dark", DARK)
+            new UIManager.LookAndFeelInfo("Dark", DARK),
+            new UIManager.LookAndFeelInfo("Other", CUSTOM)
     };
+
+    @BeforeClass
+    public void initializeTranslations() throws Exception {
+        for (int i = 0; i < translatorFields.length; i++) {
+            Field field = Translator.class.getDeclaredField(translatorFields[i]);
+            field.setAccessible(true);
+            previousTranslatorValues[i] = field.get(null);
+        }
+        ResourceBundle dictionary = ResourceBundle.getBundle("dictionary");
+        Translator.init(dictionary, dictionary, Collections.emptyList());
+    }
+
+    @AfterClass(alwaysRun = true)
+    public void restoreTranslations() throws Exception {
+        for (int i = 0; i < translatorFields.length; i++) {
+            Field field = Translator.class.getDeclaredField(translatorFields[i]);
+            field.setAccessible(true);
+            field.set(null, previousTranslatorValues[i]);
+        }
+    }
 
     @Test
     public void unrelatedCommitPreservesSavedLookAndFeelAcrossReopening() throws Exception {
@@ -56,7 +88,7 @@ public class AppearancePanelTest {
                         AppearancePanel.LookAndFeelComboBox combo =
                                 new AppearancePanel.LookAndFeelComboBox(() -> OPTIONS);
                         combo.populate(saved, active);
-                        assertEquals(combo.getSelectedIndex(), saved.equals(LIGHT) ? 0 : 1);
+                        assertTrue(combo.getSelectedItem().containsClass(saved));
                         assertFalse(combo.hasChanged());
                         assertFalse(combo.commit(preferences));
                         assertEquals(preferences.getVariable(MuPreference.LOOK_AND_FEEL), saved);
@@ -78,12 +110,17 @@ public class AppearancePanelTest {
                 AppearancePanel.LookAndFeelComboBox combo =
                         new AppearancePanel.LookAndFeelComboBox(() -> OPTIONS);
                 combo.populate("custom.MissingLaf", DARK);
-                assertEquals(combo.getSelectedIndex(), 1);
+                assertTrue(combo.getSelectedItem().containsClass(DARK));
                 assertFalse(combo.commit(preferences));
                 assertEquals(preferences.getVariable(MuPreference.LOOK_AND_FEEL), "custom.MissingLaf");
-                combo.setSelectedIndex(0);
+                for (int i = 0; i < combo.getItemCount(); i++) {
+                    if (combo.getItemAt(i).containsClass(CUSTOM)) {
+                        combo.setSelectedIndex(i);
+                        break;
+                    }
+                }
                 assertTrue(combo.commit(preferences));
-                assertEquals(preferences.getVariable(MuPreference.LOOK_AND_FEEL), LIGHT);
+                assertEquals(preferences.getVariable(MuPreference.LOOK_AND_FEEL), CUSTOM);
 
                 preferences.removeVariable(MuPreferences.LOOK_AND_FEEL);
                 combo.populate(null, DARK);
@@ -101,7 +138,7 @@ public class AppearancePanelTest {
             AtomicReference<String> stored = new AtomicReference<>();
             AtomicInteger notifications = new AtomicInteger();
             AppearancePanel.AppearanceModeComboBox combo =
-                    new AppearancePanel.AppearanceModeComboBox(stored::get, notifications::incrementAndGet);
+                    new AppearancePanel.AppearanceModeComboBox(stored::get, null, notifications::incrementAndGet);
             assertEquals(combo.getSelectedItem(), AppearanceMode.LIGHT);
             assertFalse(combo.hasChanged());
             combo.updateUI();
@@ -116,6 +153,39 @@ public class AppearancePanelTest {
             assertTrue(combo.hasChanged());
             combo.setSelectedItem(AppearanceMode.LIGHT);
             assertFalse(combo.hasChanged());
+        });
+    }
+
+    @Test
+    public void missingAppearanceInfersLegacyDarkWithoutChangingPreferences() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            AtomicReference<String> stored = new AtomicReference<>();
+            AppearancePanel.AppearanceModeComboBox combo =
+                    new AppearancePanel.AppearanceModeComboBox(stored::get, DARK, () -> {});
+            assertEquals(combo.getSelectedItem(), AppearanceMode.DARK);
+            assertFalse(combo.hasChanged());
+            combo.updateUI();
+            assertFalse(combo.hasChanged());
+            assertEquals(stored.get(), null);
+            combo.setSelectedItem(AppearanceMode.LIGHT);
+            assertTrue(combo.hasChanged());
+        });
+    }
+
+    @Test
+    public void unsupportedSystemModeRemainsVisibleUntilChanged() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            JComboBox<AppearanceMode> combo = new JComboBox<>();
+            AppearanceModeControl.configure(combo, AppearanceMode.SYSTEM, false);
+            assertEquals(combo.getSelectedItem(), AppearanceMode.SYSTEM);
+            assertEquals(combo.getItemCount(), 3);
+            combo.setSelectedItem(AppearanceMode.DARK);
+            assertEquals(combo.getSelectedItem(), AppearanceMode.DARK);
+            assertEquals(combo.getItemCount(), 2);
+
+            JComboBox<AppearanceMode> supported = new JComboBox<>();
+            AppearanceModeControl.configure(supported, AppearanceMode.LIGHT, true);
+            assertEquals(supported.getItemCount(), 3);
         });
     }
 

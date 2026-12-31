@@ -271,6 +271,59 @@ public class AquaDarkModeTest {
     }
 
     @Test
+    public void appearanceRefreshHookRunsOnEventThreadOnlyAfterSuccessfulChanges() throws Exception {
+        AtomicInteger sequence = new AtomicInteger();
+        AtomicBoolean hookOnEdt = new AtomicBoolean();
+        AquaDarkMode.initializeStartupAppearance(AppearanceMode.LIGHT);
+        AquaDarkMode.setExplicitOverride(false);
+        AquaDarkMode.setNativeAppearanceApplier(mode -> {
+            sequence.compareAndSet(0, 1);
+            return true;
+        });
+        AquaDarkMode.setAppearanceRefreshHook(() -> {
+            hookOnEdt.set(SwingUtilities.isEventDispatchThread());
+            sequence.compareAndSet(1, 2);
+        });
+        try {
+            applyAndWait(AppearanceMode.DARK);
+            assertEquals(sequence.get(), 2);
+            assertTrue(hookOnEdt.get());
+
+            AquaDarkMode.setNativeAppearanceApplier(mode -> false);
+            CountDownLatch completed = new CountDownLatch(1);
+            assertTrue(AquaDarkMode.applyAtRuntime(AppearanceMode.LIGHT, applied -> {
+                assertFalse(applied);
+                completed.countDown();
+            }));
+            assertTrue(completed.await(5, TimeUnit.SECONDS));
+            assertEquals(sequence.get(), 2);
+            assertTrue(AquaDarkMode.isCommittedDarkAppearance());
+        } finally {
+            AquaDarkMode.setAppearanceRefreshHook(null);
+            AquaDarkMode.setNativeAppearanceApplier(null);
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    @Test
+    public void failingAppearanceRefreshHookDoesNotCancelAppearanceChange() throws Exception {
+        AquaDarkMode.initializeStartupAppearance(AppearanceMode.LIGHT);
+        AquaDarkMode.setExplicitOverride(false);
+        AquaDarkMode.setNativeAppearanceApplier(mode -> true);
+        AquaDarkMode.setAppearanceRefreshHook(() -> {
+            throw new IllegalStateException("test failure");
+        });
+        try {
+            applyAndWait(AppearanceMode.DARK);
+            assertTrue(AquaDarkMode.isCommittedDarkAppearance());
+        } finally {
+            AquaDarkMode.setAppearanceRefreshHook(null);
+            AquaDarkMode.setNativeAppearanceApplier(null);
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    @Test
     public void laterSelectionWinsWhenNativeChangeIsStillRunning() throws Exception {
         AquaDarkMode.initializeStartupAppearance(null, () -> false);
         CountDownLatch entered = new CountDownLatch(1);
@@ -301,6 +354,93 @@ public class AquaDarkModeTest {
             assertFalse(staleCompletion.get());
         } finally {
             release.countDown();
+            AquaDarkMode.setNativeAppearanceApplier(null);
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    @Test
+    public void lookAndFeelUsesCommittedAppearanceWhileNativeChangeIsPending() throws Exception {
+        String light = "com.formdev.flatlaf.FlatLightLaf";
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch completed = new CountDownLatch(1);
+        AquaDarkMode.initializeStartupAppearance(AppearanceMode.LIGHT);
+        AquaDarkMode.setExplicitOverride(false);
+        AquaDarkMode.setNativeAppearanceApplier(mode -> {
+            entered.countDown();
+            try {
+                release.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return false;
+        });
+        try {
+            assertTrue(AquaDarkMode.applyAtRuntime(AppearanceMode.DARK, applied -> completed.countDown()));
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            assertEquals(AquaDarkMode.getLookAndFeelForCurrentAppearance(light), light);
+            release.countDown();
+            assertTrue(completed.await(5, TimeUnit.SECONDS));
+            assertEquals(AquaDarkMode.getLookAndFeelForCurrentAppearance(light), light);
+        } finally {
+            release.countDown();
+            AquaDarkMode.setNativeAppearanceApplier(null);
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    @Test
+    public void rejectedRestorationKeepsTheAppliedAppearance() throws Exception {
+        AquaDarkMode.initializeStartupAppearance(AppearanceMode.LIGHT);
+        AquaDarkMode.setExplicitOverride(false);
+        AquaDarkMode.setNativeAppearanceApplier(mode -> mode == AppearanceMode.DARK);
+        AtomicInteger refreshes = new AtomicInteger();
+        AquaDarkMode.setAppearanceRefreshHook(refreshes::incrementAndGet);
+        try {
+            Consumer<Consumer<Boolean>> restore = AquaDarkMode.captureAppearance();
+            applyAndWait(AppearanceMode.DARK);
+
+            CountDownLatch completed = new CountDownLatch(1);
+            AtomicBoolean failureOnEdt = new AtomicBoolean();
+            restore.accept(restored -> {
+                failureOnEdt.set(!restored && SwingUtilities.isEventDispatchThread());
+                completed.countDown();
+            });
+            assertTrue(completed.await(5, TimeUnit.SECONDS));
+            assertTrue(failureOnEdt.get());
+            assertTrue(AquaDarkMode.isDarkAppearance());
+            assertTrue(AquaDarkMode.isCommittedDarkAppearance());
+            assertEquals(refreshes.get(), 1);
+        } finally {
+            AquaDarkMode.setAppearanceRefreshHook(null);
+            AquaDarkMode.setNativeAppearanceApplier(null);
+            AquaDarkMode.initializeStartupAppearance(null, () -> false);
+        }
+    }
+
+    @Test
+    public void successfulRestorationRunsAppearanceRefreshHook() throws Exception {
+        AquaDarkMode.initializeStartupAppearance(AppearanceMode.LIGHT);
+        AquaDarkMode.setExplicitOverride(false);
+        AquaDarkMode.setNativeAppearanceApplier(mode -> true);
+        AtomicInteger refreshes = new AtomicInteger();
+        AquaDarkMode.setAppearanceRefreshHook(refreshes::incrementAndGet);
+        try {
+            Consumer<Consumer<Boolean>> restore = AquaDarkMode.captureAppearance();
+            applyAndWait(AppearanceMode.DARK);
+            CountDownLatch completed = new CountDownLatch(1);
+            AtomicBoolean restored = new AtomicBoolean();
+            restore.accept(result -> {
+                restored.set(result);
+                completed.countDown();
+            });
+            assertTrue(completed.await(5, TimeUnit.SECONDS));
+            assertTrue(restored.get());
+            assertEquals(refreshes.get(), 2);
+            assertFalse(AquaDarkMode.isCommittedDarkAppearance());
+        } finally {
+            AquaDarkMode.setAppearanceRefreshHook(null);
             AquaDarkMode.setNativeAppearanceApplier(null);
             AquaDarkMode.initializeStartupAppearance(null, () -> false);
         }
@@ -342,6 +482,8 @@ public class AquaDarkModeTest {
         }
 
         AtomicBoolean applierOnEdt = new AtomicBoolean(true);
+        AtomicInteger refreshes = new AtomicInteger();
+        AquaDarkMode.setAppearanceRefreshHook(refreshes::incrementAndGet);
         AquaDarkMode.setNativeAppearanceApplier(mode -> {
             applierOnEdt.set(SwingUtilities.isEventDispatchThread());
             return true;
@@ -357,7 +499,25 @@ public class AquaDarkModeTest {
 
             applyAndWait(AppearanceMode.LIGHT);
             assertFalse(AquaDarkMode.isDarkAppearance());
+
+            AquaDarkMode.initializeStartupAppearance("system", () -> false);
+            notifyChange.accept(true);
+            CountDownLatch systemApplied = new CountDownLatch(1);
+            AquaDarkMode.runAfterPendingAppearanceChanges(() -> SwingUtilities.invokeLater(systemApplied::countDown));
+            assertTrue(systemApplied.await(5, TimeUnit.SECONDS));
+            assertTrue(AquaDarkMode.isCommittedDarkAppearance());
+            assertEquals(refreshes.get(), 4);
+
+            AquaDarkMode.setNativeAppearanceApplier(mode -> false);
+            notifyChange.accept(false);
+            CountDownLatch rejected = new CountDownLatch(1);
+            AquaDarkMode.runAfterPendingAppearanceChanges(rejected::countDown);
+            assertTrue(rejected.await(5, TimeUnit.SECONDS));
+            assertTrue(AquaDarkMode.isDarkAppearance());
+            assertTrue(AquaDarkMode.isCommittedDarkAppearance());
+            assertEquals(refreshes.get(), 4);
         } finally {
+            AquaDarkMode.setAppearanceRefreshHook(null);
             AquaDarkMode.setNativeAppearanceApplier(null);
             AquaDarkMode.initializeStartupAppearance(null, () -> false);
         }

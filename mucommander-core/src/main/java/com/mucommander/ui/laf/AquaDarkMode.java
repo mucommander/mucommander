@@ -70,9 +70,13 @@ public final class AquaDarkMode {
     /** Changes the appearance of the whole application natively; registered by the macOS module. */
     private static volatile Predicate<AppearanceMode> nativeApplier;
 
+    /** Platform-specific work to perform on the event dispatch thread before refreshing the UI. */
+    private static volatile Runnable appearanceRefreshHook;
+
     private static volatile SystemThemeDetector systemThemeDetector;
 
     private static volatile boolean runtimeDark;
+    private static volatile boolean committedDark;
     private static volatile boolean followsSystem;
     private static volatile boolean mapLookAndFeel;
 
@@ -158,12 +162,14 @@ public final class AquaDarkMode {
     public static void initializeStartupAppearance(AppearanceMode mode, boolean appearanceSelected) {
         followsSystem = mode == AppearanceMode.SYSTEM;
         runtimeDark = mode == AppearanceMode.DARK || (followsSystem && osIsDark());
+        committedDark = runtimeDark;
         mapLookAndFeel = appearanceSelected;
     }
 
     static void initializeStartupAppearance(String appearance, BooleanSupplier osIsDark) {
         followsSystem = isSystemAppearance(appearance);
         runtimeDark = isDark(appearance, osIsDark);
+        committedDark = runtimeDark;
         mapLookAndFeel = true;
     }
 
@@ -174,6 +180,15 @@ public final class AquaDarkMode {
      */
     public static void setNativeAppearanceApplier(Predicate<AppearanceMode> applier) {
         nativeApplier = applier;
+    }
+
+    /**
+     * Registers optional platform-specific work to run after an appearance change and before the UI is refreshed.
+     *
+     * @param hook work to run on the Swing event dispatch thread, or {@code null} to remove it
+     */
+    public static void setAppearanceRefreshHook(Runnable hook) {
+        appearanceRefreshHook = hook;
     }
 
     /**
@@ -206,6 +221,7 @@ public final class AquaDarkMode {
                 applied = false;
             }
             if (applied) {
+                committedDark = runtimeDark;
                 mapLookAndFeel = true;
                 refreshOnEventThread();
             } else {
@@ -220,6 +236,38 @@ public final class AquaDarkMode {
             });
         });
         return true;
+    }
+
+    /**
+     * Captures the current appearance, so that later runtime changes can be reverted.
+     *
+     * @return a task that drops pending changes, restores the captured appearance and reports whether restoration
+     * succeeded to the given callback on the Swing event dispatch thread
+     */
+    public static Consumer<Consumer<Boolean>> captureAppearance() {
+        AppearanceMode mode = followsSystem ? AppearanceMode.SYSTEM
+                : committedDark ? AppearanceMode.DARK : AppearanceMode.LIGHT;
+        boolean mapped = mapLookAndFeel;
+        return afterRestore -> {
+            changeSequence.incrementAndGet();
+            APPEARANCE_EXECUTOR.execute(() -> {
+                boolean previousFollowsSystem = followsSystem;
+                boolean previousRuntimeDark = runtimeDark;
+                followsSystem = mode == AppearanceMode.SYSTEM;
+                runtimeDark = mode == AppearanceMode.DARK || (followsSystem && osIsDark());
+                boolean restored = applyNativeAppearance(mode);
+                if (restored) {
+                    committedDark = runtimeDark;
+                    mapLookAndFeel = mapped;
+                    refreshOnEventThread();
+                } else {
+                    LOGGER.warn("Could not restore the application appearance");
+                    followsSystem = previousFollowsSystem;
+                    runtimeDark = previousRuntimeDark;
+                }
+                SwingUtilities.invokeLater(() -> afterRestore.accept(restored));
+            });
+        };
     }
 
     /**
@@ -298,24 +346,35 @@ public final class AquaDarkMode {
     private static void systemAppearanceChanged(boolean dark) {
         if (followsSystem && runtimeDark != dark) {
             runtimeDark = dark;
-            applyNativeAppearanceForSystem();
-            refreshOnEventThread();
+            if (applyNativeAppearance(AppearanceMode.SYSTEM)) {
+                committedDark = runtimeDark;
+                refreshOnEventThread();
+            } else {
+                runtimeDark = !dark;
+            }
         }
     }
 
-    private static void applyNativeAppearanceForSystem() {
+    private static boolean applyNativeAppearance(AppearanceMode mode) {
         Predicate<AppearanceMode> applier = nativeApplier;
-        if (applier != null) {
-            try {
-                applier.test(AppearanceMode.SYSTEM);
-            } catch (RuntimeException | LinkageError e) {
-                LOGGER.warn("Could not update native window appearance", e);
-            }
+        try {
+            return applier == null || applier.test(mode);
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.warn("Could not update native window appearance", e);
+            return false;
         }
     }
 
     private static void refreshOnEventThread() {
         SwingUtilities.invokeLater(() -> {
+            Runnable hook = appearanceRefreshHook;
+            if (hook != null) {
+                try {
+                    hook.run();
+                } catch (RuntimeException | LinkageError e) {
+                    LOGGER.warn("Could not prepare the UI for the appearance change", e);
+                }
+            }
             install();
             if (java.awt.Window.getWindows().length > 0) {
                 WindowManager.applySystemAppearance();
@@ -341,11 +400,18 @@ public final class AquaDarkMode {
      * @return <code>true</code> if the workarounds should be applied
      */
     public static boolean isActive() {
-        return isAquaLookAndFeel() && isDarkAppearance();
+        return isAquaLookAndFeel() && committedDark;
     }
 
     public static boolean isDarkAppearance() {
         return runtimeDark;
+    }
+
+    /**
+     * Returns the last successfully applied appearance, excluding changes still being applied.
+     */
+    public static boolean isCommittedDarkAppearance() {
+        return committedDark;
     }
 
     /**
@@ -356,26 +422,7 @@ public final class AquaDarkMode {
         if (lookAndFeelClass == null || !mapLookAndFeel) {
             return lookAndFeelClass;
         }
-        if (runtimeDark) {
-            switch (lookAndFeelClass) {
-            case "com.formdev.flatlaf.FlatLightLaf":
-                return "com.formdev.flatlaf.FlatDarkLaf";
-            case "com.formdev.flatlaf.FlatIntelliJLaf":
-                return "com.formdev.flatlaf.FlatDarculaLaf";
-            case "com.formdev.flatlaf.themes.FlatMacLightLaf":
-                return "com.formdev.flatlaf.themes.FlatMacDarkLaf";
-            }
-        } else {
-            switch (lookAndFeelClass) {
-            case "com.formdev.flatlaf.FlatDarkLaf":
-                return "com.formdev.flatlaf.FlatLightLaf";
-            case "com.formdev.flatlaf.FlatDarculaLaf":
-                return "com.formdev.flatlaf.FlatIntelliJLaf";
-            case "com.formdev.flatlaf.themes.FlatMacDarkLaf":
-                return "com.formdev.flatlaf.themes.FlatMacLightLaf";
-            }
-        }
-        return lookAndFeelClass;
+        return LookAndFeelFamilies.forAppearance(lookAndFeelClass, committedDark);
     }
 
     /**

@@ -30,6 +30,7 @@ import com.mucommander.preload.PreloadedJFrame;
 import com.mucommander.ui.laf.AquaDarkMode;
 import com.mucommander.ui.main.commandbar.CommandBar;
 import com.mucommander.ui.main.frame.MainFrameBuilder;
+import com.mucommander.ui.main.toolbar.ToolBar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -72,6 +73,9 @@ public class WindowManager implements WindowListener, ConfigurationListener {
      * Whether additional LaFs are loaded.
      */
     private volatile boolean additionalLafsLoaded;
+
+    /** Look and Feel being previewed by initial setup, before it is saved. */
+    private String previewLookAndFeel;
 
     private static final WindowManager instance = new WindowManager();
 
@@ -296,13 +300,19 @@ public class WindowManager implements WindowListener, ConfigurationListener {
         for (java.awt.Window window : java.awt.Window.getWindows()) {
             SwingUtilities.updateComponentTreeUI(window);
         }
+        if (windowManager != null) {
+            windowManager.mainFrames.forEach(frame -> ToolBar.restoreButtonAppearance(frame.getToolBar()));
+        }
     }
 
     /**
      * Reapplies the configured Look and Feel's light/dark counterpart without changing the saved preference.
      */
     public static void applySystemAppearance() {
-        String configuredLookAndFeel = MuConfigurations.getPreferences().getVariable(MuPreference.LOOK_AND_FEEL);
+        String configuredLookAndFeel = instance.previewLookAndFeel;
+        if (configuredLookAndFeel == null) {
+            configuredLookAndFeel = MuConfigurations.getPreferences().getVariable(MuPreference.LOOK_AND_FEEL);
+        }
         if (configuredLookAndFeel == null) {
             configuredLookAndFeel = UIManager.getLookAndFeel().getClass().getName();
         }
@@ -310,6 +320,21 @@ public class WindowManager implements WindowListener, ConfigurationListener {
         if (!appearanceLookAndFeel.equals(UIManager.getLookAndFeel().getClass().getName())) {
             instance.setLookAndFeel(configuredLookAndFeel);
         }
+    }
+
+    /**
+     * Previews a Look and Feel without changing the saved preference. Must be called on the event dispatch thread.
+     */
+    public void previewLookAndFeel(String className) {
+        previewLookAndFeel = className;
+        setLookAndFeel(className);
+    }
+
+    /**
+     * Ends the initial setup preview after the selection has been saved.
+     */
+    public void endLookAndFeelPreview() {
+        previewLookAndFeel = null;
     }
 
     /**
@@ -475,8 +500,9 @@ public class WindowManager implements WindowListener, ConfigurationListener {
     	if (var.equals(MuPreferences.LOOK_AND_FEEL)) {
     		String lnfName = event.getValue();
 
-    		if(!UIManager.getLookAndFeel().getClass().getName().equals(lnfName))
-    			setLookAndFeel(lnfName);
+            if (!UIManager.getLookAndFeel().getClass().getName().equals(lnfName)) {
+                setLookAndFeel(lnfName);
+            }
     	}
     }
 

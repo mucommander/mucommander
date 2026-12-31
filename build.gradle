@@ -532,6 +532,9 @@ tasks.register('runJpms', JavaExec) {
     argFileArgs << '--add-exports' << 'java.desktop/com.apple.laf=org.mucommander.os.macos'
     argFileArgs << '--add-exports' << 'java.desktop/com.apple.eio=org.mucommander.os.macos'
     argFileArgs << '--add-exports' << 'java.desktop/com.apple.eawt=org.mucommander.os.macos'
+    if (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('mac')) {
+        argFileArgs << '--add-exports' << 'java.desktop/sun.awt.image=org.mucommander.os.macos'
+    }
     argFileArgs << '--add-opens' << 'java.desktop/javax.swing.plaf.basic=org.mucommander.core'
     argFileArgs << '--add-opens' << 'java.base/java.io=org.mucommander.commons.file'
     argFileArgs << '--add-opens' << 'java.base/java.net=ALL-UNNAMED'
@@ -966,6 +969,7 @@ tasks.register('macAppImage', Exec) {
                         --add-exports java.desktop/com.apple.laf=org.mucommander.os.macos \
                         --add-exports java.desktop/com.apple.eio=org.mucommander.os.macos \
                         --add-exports java.desktop/com.apple.eawt=org.mucommander.os.macos \
+                        --add-exports java.desktop/sun.awt.image=org.mucommander.os.macos \
                         --add-opens java.desktop/javax.swing.plaf.basic=org.mucommander.core \
                         --add-opens java.base/java.io=org.mucommander.commons.file \
                         --add-opens java.base/java.net=ALL-UNNAMED \
@@ -1336,6 +1340,8 @@ macAppBundle {
     javaExtrasList.add("java.desktop/com.apple.eio=ALL-UNNAMED")
     javaExtrasList.add("--add-exports")
     javaExtrasList.add("java.desktop/com.apple.eawt=ALL-UNNAMED")
+    javaExtrasList.add("--add-exports")
+    javaExtrasList.add("java.desktop/sun.awt.image=ALL-UNNAMED")
     javaExtrasList.add("--add-exports")
     javaExtrasList.add("jdk.security.jgss/com.sun.security.jgss=ALL-UNNAMED")
     javaExtrasList.add("--add-opens")
