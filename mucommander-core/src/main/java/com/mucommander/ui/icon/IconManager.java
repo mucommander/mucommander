@@ -18,6 +18,7 @@
 
 package com.mucommander.ui.icon;
 
+import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Image;
 import java.awt.Insets;
@@ -142,9 +143,24 @@ public class IconManager {
             return icon;
 
         Image image = icon.getImage();
-        int width = Math.max(1, (int)(scaleFactor*image.getWidth(null)));
-        int height = Math.max(1, (int)(scaleFactor*image.getHeight(null)));
-        return new ImageIcon(image.getScaledInstance(width, height, Image.SCALE_AREA_AVERAGING));
+        return getScaledIcon(icon, new Dimension((int)(scaleFactor*image.getWidth(null)), (int)(scaleFactor*image.getHeight(null))));
+    }
+
+    /**
+     * Returns a version of the given ImageIcon instance that is resized to the specified dimension. Unlike
+     * {@link #getScaledIcon(ImageIcon, float)}, which keeps the proportions of the icon, both the width and the height
+     * are those of the dimension, whatever the proportions of the icon.
+     *
+     * @param icon the icon to resize, may be <code>null</code>.
+     * @param size the dimension to resize the icon to, in pixels. Each of its sides is at least one pixel in the result,
+     * so that an extremely small dimension cannot produce an empty image.
+     * @return the resized icon, <code>null</code> if the given icon is <code>null</code>.
+     */
+    public static ImageIcon getScaledIcon(ImageIcon icon, Dimension size) {
+        if(icon==null)
+            return null;
+
+        return new ImageIcon(icon.getImage().getScaledInstance(Math.max(1, size.width), Math.max(1, size.height), Image.SCALE_AREA_AVERAGING));
     }
 
     /**

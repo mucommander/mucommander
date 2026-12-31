@@ -22,6 +22,8 @@ import org.slf4j.LoggerFactory;
 
 import java.awt.Color;
 import java.awt.Font;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.WeakHashMap;
 
 
@@ -134,20 +136,38 @@ public class ThemeCache implements ThemeListener {
     private ThemeCache() {
 	}
     
+    // The listeners are kept in a map that is not safe to use from several threads, and that cannot be changed while it
+    // is iterated: every access to it holds the monitor of the map, which is released before listeners are called.
+
     public static void addThemeListener(ThemeListener listener) {
-        listeners.put(listener, null);
+        synchronized (listeners) {
+            listeners.put(listener, null);
+        }
     }
 
     public static void removeThemeListener(ThemeListener listener) {
-        listeners.remove(listener);
+        synchronized (listeners) {
+            listeners.remove(listener);
+        }
     }
-    
+
+    /**
+     * Returns the listeners as they are now. Listeners are called from the copy, outside of the monitor of the map: a
+     * listener that is registered or removed meanwhile, by another thread or by a listener being called, does not
+     * interrupt the notification, and takes effect from the next one.
+     */
+    private static List<ThemeListener> getListeners() {
+        synchronized (listeners) {
+            return new ArrayList<>(listeners.keySet());
+        }
+    }
+
     private static void fireColorChanged(ColorChangedEvent event) {
-        listeners.keySet().forEach(listener -> listener.colorChanged(event));
+        getListeners().forEach(listener -> listener.colorChanged(event));
     }
-    
+
     private static void fireFontChanged(FontChangedEvent event) {
-        listeners.keySet().forEach(listener -> listener.fontChanged(event));
+        getListeners().forEach(listener -> listener.fontChanged(event));
     }
     
 

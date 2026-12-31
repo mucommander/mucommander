@@ -103,7 +103,9 @@ public class PropertiesDialog extends FocusDialog implements Runnable, ActionLis
         }
         else {
             ImageIcon imageIcon = IconManager.getIcon(IconManager.COMMON_ICON_SET, "many_files.png");
-            icon = IconManager.getScaledIcon(imageIcon, (float)iconDimension.getWidth()/imageIcon.getIconWidth());
+            // Resized to the dimension itself: a ratio derived from the width alone would leave an icon whose
+            // proportions differ from the dimension at another height
+            icon = IconManager.getScaledIcon(imageIcon, iconDimension);
         }
 
         JLabel iconLabel = new JLabel(icon);
