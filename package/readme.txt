@@ -62,6 +62,7 @@ Bug fixes:
 - The first character of a file/folder name is no longer dropped in an archive when compressing items located
   directly under a filesystem root.
 - Information dialogs are now centered relative to their parent window on KDE/Wayland.
+- macOS: The selected row no longer keeps changing after dragging files out of a panel.
 
 Known issues:
 - Some translations may not be up-to-date.
