@@ -38,6 +38,7 @@ import java.util.concurrent.Future;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
+import javax.swing.SwingUtilities;
 
 import com.mucommander.ui.action.MuAction;
 import org.slf4j.Logger;
@@ -192,6 +193,14 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
                     new FileDropTransferHandler(this, true, locationTextField.getTransferHandler()));
             driveButton.setTransferHandler(new FileDropTransferHandler(this, true));
             locationTextField.addFocusListener(this);
+
+            // The insets (and the drive button icon) were computed on this thread, possibly at a scale that
+            // changed meanwhile, while global refreshes could not see the not-yet-added components. Apply the
+            // current scale once the components are in place.
+            SwingUtilities.invokeLater(() -> {
+                refreshLocationBarGap();
+                refreshDriveButtonIcon();
+            });
         }).start();
 
         // Initialize quick lists in background
@@ -492,6 +501,13 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
      * Must be called on the event dispatch thread.
      */
     public void refreshScale() {
+        refreshLocationBarGap();
+        treeSplitPane.setDividerSize(treeVisible ? UIScaling.scale(TREE_DIVIDER_SIZE) : 0);
+        if (tabs != null)
+            tabs.refreshScale();
+    }
+
+    private void refreshLocationBarGap() {
         JPanel locationPanel = this.locationPanel;
         LocationBar locationBar = this.locationBar;
         if (locationPanel != null && locationBar != null
@@ -502,9 +518,6 @@ public class FolderPanel implements FocusListener, QuickListContainer, ActiveTab
             layout.setConstraints(locationBar, c);
             locationPanel.revalidate();
         }
-        treeSplitPane.setDividerSize(treeVisible ? UIScaling.scale(TREE_DIVIDER_SIZE) : 0);
-        if (tabs != null)
-            tabs.refreshScale();
     }
 
     /**
