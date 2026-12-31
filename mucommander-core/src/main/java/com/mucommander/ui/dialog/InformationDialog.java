@@ -217,7 +217,7 @@ public class InformationDialog {
         else
             dialog = new FocusDialog((Dialog)owner, title, parentComponent);
 
-        dialog.setMinimumSize(MIN_DIALOG_SIZE);
+        dialog.setMinimumSize(DialogToolkit.scale(MIN_DIALOG_SIZE));
         dialog.setMaximumSize(MAX_DIALOG_SIZE);
 
         YBoxPanel mainPanel = new YBoxPanel();

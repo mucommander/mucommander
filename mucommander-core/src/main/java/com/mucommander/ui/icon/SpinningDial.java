@@ -29,6 +29,8 @@ import java.awt.RenderingHints;
 import java.awt.Transparency;
 import java.awt.image.BufferedImage;
 
+import com.mucommander.ui.theme.UIScaling;
+
 /**
  * Animated icon of a spinning dial used to notify users that an application is performing a task.
  * <p>
@@ -77,6 +79,8 @@ public class SpinningDial extends AnimatedIcon {
     private Color   color;
     /** Width of each stroke. */
     private float   strokeWidth;
+    /** Whether the size was not given by the caller but is the default one, which follows the UI scale */
+    private boolean defaultSized;
 
 
 
@@ -97,7 +101,10 @@ public class SpinningDial extends AnimatedIcon {
      * called to animate it.
      * </p>
      */
-    public SpinningDial() {this(DEFAULT_SIZE, DEFAULT_SIZE);}
+    public SpinningDial() {
+        this(defaultSize(), defaultSize());
+        defaultSized = true;
+    }
 
     /**
      * Creates a new spinning dial.
@@ -111,7 +118,10 @@ public class SpinningDial extends AnimatedIcon {
      * </p>
      * @param animate whether to animate the dial immediately or not.
      */
-    public SpinningDial(boolean animate) {this(DEFAULT_SIZE, DEFAULT_SIZE, animate);}
+    public SpinningDial(boolean animate) {
+        this(defaultSize(), defaultSize(), animate);
+        defaultSized = true;
+    }
 
     /**
      * Creates a new spinning dial with the specified color.
@@ -128,7 +138,10 @@ public class SpinningDial extends AnimatedIcon {
      * </p>
      * @param c color in which to paint the dial.
      */
-    public SpinningDial(Color c) {this(DEFAULT_SIZE, DEFAULT_SIZE, c);}
+    public SpinningDial(Color c) {
+        this(defaultSize(), defaultSize(), c);
+        defaultSized = true;
+    }
 
     /**
      * Creates a new spinning dial with the specified color.
@@ -142,7 +155,13 @@ public class SpinningDial extends AnimatedIcon {
      * @param c       color in which to paint the dial.
      * @param animate whether to animate the dial immediately or not.
      */
-    public SpinningDial(Color c, boolean animate) {this(DEFAULT_SIZE, DEFAULT_SIZE, c, animate);}
+    public SpinningDial(Color c, boolean animate) {
+        this(defaultSize(), defaultSize(), c, animate);
+        defaultSized = true;
+    }
+
+    /** Returns the default dial size, scaled by the UI scale factor. */
+    private static int defaultSize() {return UIScaling.scale(DEFAULT_SIZE);}
 
     /**
      * Creates a new spinning dial with the specified dimensions.
@@ -265,6 +284,27 @@ public class SpinningDial extends AnimatedIcon {
         // Animates the icon if necessary.
         if(animate)
             setAnimated(true);
+    }
+
+    /**
+     * Resizes the dial to the default size for the current UI scale and discards the frames rendered at the previous
+     * size. Does nothing if the dial was created with explicit dimensions.
+     *
+     * @return <code>true</code> if the size of the dial has changed
+     */
+    public synchronized boolean refreshDefaultSize() {
+        if(!defaultSized)
+            return false;
+
+        int size = defaultSize();
+        if(size == width && size == height)
+            return false;
+
+        width  = size;
+        height = size;
+        for(int i = 0; i < frames.length; i++)
+            frames[i] = null;
+        return true;
     }
 
     /**

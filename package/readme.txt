@@ -43,6 +43,7 @@ New features:
 - Use your mouse’s forward and back buttons to navigate through folder history.
 
 Improvements:
+- The user interface with native look and feels is now scaled by the operating system scale factor on Linux.
 - Terminal: Font and color updates now apply instantly.
 - Support zip64 files (zip files larger than 4gb).
 - Entering a non-browsable file path into the location bar now selects the file in its parent folder instead of triggering a download.

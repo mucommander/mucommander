@@ -81,6 +81,7 @@ import com.mucommander.ui.theme.FontChangedEvent;
 import com.mucommander.ui.theme.Theme;
 import com.mucommander.ui.theme.ThemeCache;
 import com.mucommander.ui.theme.ThemeListener;
+import com.mucommander.ui.theme.UIScaling;
 
 
 /**
@@ -92,15 +93,20 @@ public class ShortcutsTable extends PrefTable implements KeyListener, ListSelect
     private static final Logger LOGGER = LoggerFactory.getLogger(ShortcutsTable.class);
 
     /**
-     * Base width and height of icons for a scale factor of 1
+     * Base width and height of icons for a scale factor of 1.
      */
     private final static int BASE_ICON_DIMENSION = 16;
 
     /**
-     * Transparent icon used to align non-locked themes with the others.
+     * Width and height of icons, scaled to the current UI scale when this table was created.
      */
-    private static final ImageIcon transparentIcon =
-            new ImageIcon(new BufferedImage(BASE_ICON_DIMENSION, BASE_ICON_DIMENSION, BufferedImage.TYPE_INT_ARGB));
+    private final int iconDimension;
+
+    /**
+     * Transparent icon used to align non-locked themes with the others. It is sized to match the
+     * action icons, which are scaled to the current UI scale when this table is created.
+     */
+    private final ImageIcon transparentIcon;
 
     /**
      * Private object used to indicate that a delete operation was made
@@ -191,6 +197,16 @@ public class ShortcutsTable extends PrefTable implements KeyListener, ListSelect
 
     public ShortcutsTable(TooltipBar tooltipBar) {
         super();
+
+        // Compute these per instance rather than once at class-load time: the UI scale may change
+        // at runtime (e.g. on look & feel or font changes), and the icons and row height must match
+        // the action icons, which are scaled when the table is created.
+        // Use the same truncation as IconManager#getScaledIcon, which scales the action icons (and as
+        // FileIcons does for file icons): rounding instead would make the placeholder one pixel larger
+        // than the icons it stands in for at fractional scale factors, misaligning iconless actions.
+        iconDimension = (int) (BASE_ICON_DIMENSION * UIScaling.getScaleFactor());
+        transparentIcon = new ImageIcon(new BufferedImage(iconDimension, iconDimension, BufferedImage.TYPE_INT_ARGB));
+
         this.tooltipBar = tooltipBar;
 
         setModel(new KeymapTableModel(shortcutsTableData = new ShortcutsTableData()));
@@ -198,7 +214,7 @@ public class ShortcutsTable extends PrefTable implements KeyListener, ListSelect
         cellRenderer = new ShortcutsTableCellRenderer();
         setShowGrid(false);
         setIntercellSpacing(new Dimension(0, 0));
-        setRowHeight(Math.max(getRowHeight(), BASE_ICON_DIMENSION + 2 * CellLabel.CELL_BORDER_HEIGHT));
+        setRowHeight(Math.max(getRowHeight(), iconDimension + 2 * CellLabel.CELL_BORDER_HEIGHT));
         getTableHeader().setReorderingAllowed(false);
         setRowSelectionAllowed(false);
         setAutoCreateColumnsFromModel(false);

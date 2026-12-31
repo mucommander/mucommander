@@ -23,7 +23,6 @@ import java.awt.Component;
 import java.awt.Font;
 
 import javax.swing.BorderFactory;
-import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JTable;
 import javax.swing.UIManager;
@@ -33,6 +32,7 @@ import javax.swing.table.JTableHeader;
 
 import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.laf.AquaDarkMode;
+import com.mucommander.ui.theme.UIScaling;
 
 
 /**
@@ -43,8 +43,12 @@ import com.mucommander.ui.laf.AquaDarkMode;
  */
 public class FileTableHeaderRenderer extends DefaultTableCellRenderer {
 
-    private final static ImageIcon ASCENDING_ICON = IconManager.getIcon(IconManager.COMMON_ICON_SET, "arrow_up.png");
-    private final static ImageIcon DESCENDING_ICON = IconManager.getIcon(IconManager.COMMON_ICON_SET, "arrow_down.png");
+    /**
+     * Names of the sort order icons. The icons are fetched when rendering rather than retained, so that they follow
+     * the current UI scale: the icon manager caches them per scale factor.
+     */
+    private final static String ASCENDING_ICON_NAME = "arrow_up.png";
+    private final static String DESCENDING_ICON_NAME = "arrow_down.png";
 
     /**
      * Border of the headers in the dark appearance of the native macOS Look and Feel, whose own header border
@@ -59,7 +63,7 @@ public class FileTableHeaderRenderer extends DefaultTableCellRenderer {
         // Icon should be on the right
         setHorizontalTextPosition(LEFT);
         // Increase gap size between text and icon (defaut is 4 pixels)
-        setIconTextGap(6);
+        setIconTextGap(UIScaling.scaleLookAndFeelGap(6));
         // Note: the label is left-aligned by default
         setHorizontalAlignment(JLabel.CENTER);
     }
@@ -85,7 +89,8 @@ public class FileTableHeaderRenderer extends DefaultTableCellRenderer {
             FileTable fileTable = (FileTable)table;
             if(fileTable.getSortInfo().getCriterion()==Column.valueOf(fileTable.convertColumnIndexToModel(column))) {
                 // This header is the currently selected one
-                label.setIcon(fileTable.getSortInfo().getAscendingOrder()? ASCENDING_ICON : DESCENDING_ICON);
+                label.setIcon(IconManager.getIcon(IconManager.COMMON_ICON_SET,
+                        fileTable.getSortInfo().getAscendingOrder()? ASCENDING_ICON_NAME : DESCENDING_ICON_NAME));
                 Font font = label.getFont();
                 label.setFont(font.deriveFont(font.getStyle() | Font.BOLD));
             }

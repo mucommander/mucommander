@@ -63,10 +63,19 @@ public abstract class QuickListWithIcons<T> extends QuickListWithDataList<T> {
 			public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
 				// Clear icon-caching before opening popup-list in order to let the icons be fetched again.
 				itemToIconCacheMap.clear();
-			}			
+			}
 		});
 	}
-	
+
+	@Override
+	protected boolean prepareForShowing(QuickListContainer container) {
+		// The waiting icon follows the UI scale and must be up to date before the list is given its data: setting the
+		// data measures the rows, and a dial that is enlarged afterwards would be clipped by rows measured for the
+		// previous size. This runs before the popup becomes visible, so it cannot be left to the popup listener.
+		waitingIcon.refreshDefaultSize();
+		return super.prepareForShowing(container);
+	}
+
 	/**
 	 * Called when waitingIcon is added to the list.
 	 */

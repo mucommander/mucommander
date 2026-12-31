@@ -27,6 +27,7 @@ import com.mucommander.job.JobListener;
 import com.mucommander.job.JobsManager;
 import com.mucommander.ui.button.PopupButton;
 import com.mucommander.ui.icon.IconManager;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * JobsPopupButton is a button that allows to interact with {@link FileJob}s that are running in the background.
@@ -44,7 +45,7 @@ class JobsPopupButton extends PopupButton implements JobListener {
 
     JobsPopupButton() {
         setContentAreaFilled(false);
-        setIcon(IconManager.getIcon(IconManager.STATUS_BAR_ICON_SET, "waiting.png"));
+        refreshScale();
 
         // Rollover-enable the button and hold a reference to the RolloverButtonAdapter instance so that it doesn't
         // get garbage-collected
@@ -56,9 +57,18 @@ class JobsPopupButton extends PopupButton implements JobListener {
         JobsManager.getInstance().addJobListener(this);
     }
 
+    /**
+     * Fetches the button's icon again, for the current UI scale: it is scaled when it is fetched.
+     */
+    void refreshScale() {
+        setIcon(IconManager.getIcon(IconManager.STATUS_BAR_ICON_SET, "waiting.png"));
+        revalidate();
+        repaint();
+    }
+
     @Override
     public Insets getInsets() {
-        return new Insets(2, 2, 2, 2);
+        return UIScaling.scale(new Insets(2, 2, 2, 2));
     }
 
     @Override

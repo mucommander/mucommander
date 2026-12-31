@@ -18,6 +18,10 @@
 
 package com.mucommander.ui.main.tree;
 
+import java.awt.Dimension;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.util.Arrays;
 
 import javax.swing.Icon;
@@ -56,8 +60,29 @@ public class CachedDirectory extends ProxyFile {
     /** a cache in which this object is stored */
     private DirectoryCache cache;
 
-    /** a cached icon */
-    private Icon cachedIcon;
+    /** a cached icon, as provided by the file icon provider (never resized) */
+    private volatile Icon cachedIcon;
+
+    /**
+     * Immutable snapshot of a resized icon and the source icon and dimension it was derived from. Publishing the
+     * snapshot through a single volatile field keeps the icon and its metadata consistent for concurrent readers.
+     */
+    private static final class ScaledIcon {
+        final Icon icon;
+        final Icon source;
+        final int width;
+        final int height;
+
+        ScaledIcon(Icon icon, Icon source, int width, int height) {
+            this.icon = icon;
+            this.source = source;
+            this.width = width;
+            this.height = height;
+        }
+    }
+
+    /** the cached icon resized to the current file icon dimension; null if none */
+    private volatile ScaledIcon scaledIcon;
     
 
     /**
@@ -180,6 +205,47 @@ public class CachedDirectory extends ProxyFile {
         return cachedIcon;
     }
     
+    /**
+     * Returns the cached icon, resized to the current file icon dimension if it no longer matches it (e.g. after a
+     * UI scale change). The resized variant is always derived from the original icon, never from a previously
+     * resized one, so repeated scale changes do not degrade its quality. The file icon provider is never called, so
+     * this method is cheap enough to be used while rendering. The "not accessible" marker icon is left untouched.
+     *
+     * @return the cached icon, matching the current file icon dimension
+     */
+    public Icon getCachedIconForCurrentDimension() {
+        Icon icon = cachedIcon;
+        if (icon == null || icon == NOT_ACCESSIBLE_ICON)
+            return icon;
+
+        Dimension d = FileIcons.getIconDimension();
+        int w = icon.getIconWidth();
+        int h = icon.getIconHeight();
+        if ((w == d.width && h == d.height) || w <= 0 || h <= 0 || d.width <= 0 || d.height <= 0)
+            return icon;
+
+        // Reuse the resized variant if it was made for this dimension (and from the current source icon).
+        // Read the holder once so the icon and its metadata always come from the same publication.
+        ScaledIcon cached = scaledIcon;
+        if (cached != null && cached.source == icon && d.width == cached.width && d.height == cached.height)
+            return cached.icon;
+
+        BufferedImage image = new BufferedImage(d.width, d.height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = image.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g.scale((double) d.width / w, (double) d.height / h);
+            icon.paintIcon(null, g, 0, 0);
+        } finally {
+            g.dispose();
+        }
+        Icon resized = new ImageIcon(image);
+        // Publish the icon together with its source and dimension in a single volatile write
+        scaledIcon = new ScaledIcon(resized, icon, d.width, d.height);
+        return resized;
+    }
+
     /**
      * Sets a cached icon for this folder.
      * @param cachedIcon a cached icon

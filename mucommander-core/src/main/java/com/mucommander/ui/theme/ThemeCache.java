@@ -17,8 +17,13 @@
 
 package com.mucommander.ui.theme;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.awt.Color;
 import java.awt.Font;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.WeakHashMap;
 
 
@@ -28,7 +33,7 @@ import java.util.WeakHashMap;
  * @author Mariusz Jakubowski
  */
 public class ThemeCache implements ThemeListener {
-    
+
     // - Color definitions -----------------------------------------------------------
     // -------------------------------------------------------------------------------
     public static Color[][][] foregroundColors;
@@ -57,7 +62,10 @@ public class ThemeCache implements ThemeListener {
     
     /** Theme cache instance */
     public static final ThemeCache instance = new ThemeCache();
-  
+
+    /** Listeners. Must be initialized before the instance is registered for theme events. */
+    private static final WeakHashMap<ThemeListener, ?> listeners = new WeakHashMap<ThemeListener, Object>();
+
     // - Initialisation --------------------------------------------------------------
     // -------------------------------------------------------------------------------
     static {
@@ -114,36 +122,52 @@ public class ThemeCache implements ThemeListener {
 
         unmatchedForeground                                = ThemeManager.getCurrentColor(Theme.FILE_TABLE_UNMATCHED_FOREGROUND_COLOR);
         unmatchedBackground                                = ThemeManager.getCurrentColor(Theme.FILE_TABLE_UNMATCHED_BACKGROUND_COLOR);
-        tableFont                                          = ThemeManager.getCurrentFont(Theme.FILE_TABLE_FONT);
 
         activeOutlineColor                                 = ThemeManager.getCurrentColor(Theme.FILE_TABLE_SELECTED_OUTLINE_COLOR);
         inactiveOutlineColor                               = ThemeManager.getCurrentColor(Theme.FILE_TABLE_INACTIVE_SELECTED_OUTLINE_COLOR);
 
-        ThemeManager.addCurrentThemeListener(instance);
+        // Register and fetch the current scaled font atomically with event delivery, so a scale refresh
+        // overlapping this initialization cannot leave tableFont stale.
+        ThemeManager.addCurrentThemeListenerAndApplyFont(instance, Theme.FILE_TABLE_FONT,
+                font -> tableFont = font);
     }
 
-   
-    /** Listeners. */
-    private static WeakHashMap<ThemeListener, ?> listeners = new WeakHashMap<ThemeListener, Object>();
-    
 
     private ThemeCache() {
 	}
     
+    // The listeners are kept in a map that is not safe to use from several threads, and that cannot be changed while it
+    // is iterated: every access to it holds the monitor of the map, which is released before listeners are called.
+
     public static void addThemeListener(ThemeListener listener) {
-        listeners.put(listener, null);
+        synchronized (listeners) {
+            listeners.put(listener, null);
+        }
     }
 
     public static void removeThemeListener(ThemeListener listener) {
-        listeners.remove(listener);
+        synchronized (listeners) {
+            listeners.remove(listener);
+        }
     }
-    
+
+    /**
+     * Returns the listeners as they are now. Listeners are called from the copy, outside of the monitor of the map: a
+     * listener that is registered or removed meanwhile, by another thread or by a listener being called, does not
+     * interrupt the notification, and takes effect from the next one.
+     */
+    private static List<ThemeListener> getListeners() {
+        synchronized (listeners) {
+            return new ArrayList<>(listeners.keySet());
+        }
+    }
+
     private static void fireColorChanged(ColorChangedEvent event) {
-        listeners.keySet().forEach(listener -> listener.colorChanged(event));
+        getListeners().forEach(listener -> listener.colorChanged(event));
     }
-    
+
     private static void fireFontChanged(FontChangedEvent event) {
-        listeners.keySet().forEach(listener -> listener.fontChanged(event));
+        getListeners().forEach(listener -> listener.fontChanged(event));
     }
     
 
@@ -373,5 +397,5 @@ public class ThemeCache implements ThemeListener {
      	}
     	fireFontChanged(event);
     }
-	
+
 }

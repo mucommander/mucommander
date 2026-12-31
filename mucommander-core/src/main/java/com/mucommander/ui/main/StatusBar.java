@@ -21,6 +21,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
@@ -29,6 +30,8 @@ import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
 import java.io.IOException;
 
 import javax.swing.Box;
@@ -66,6 +69,7 @@ import com.mucommander.ui.theme.FontChangedEvent;
 import com.mucommander.ui.theme.Theme;
 import com.mucommander.ui.theme.ThemeListener;
 import com.mucommander.ui.theme.ThemeManager;
+import com.mucommander.ui.theme.UIScaling;
 
 
 /**
@@ -96,6 +100,15 @@ public class StatusBar extends JPanel {
 
     /** Icon used while loading is in progress. */
     private SpinningDial dial;
+    /** Buttons of the east panel, null if not present, and the spacers following them */
+    private JobsPopupButton jobsButton;
+    private TrashPopupButton trashButton;
+    private final List<Box.Filler> spacers = new ArrayList<>();
+    /** Width of the spacers between the east panel's components, before scaling */
+    private static final int SPACER_WIDTH = 2;
+
+    /** Transparent icon displayed instead of an icon, null until one is needed */
+    private Icon placeholderIcon;
 	
     /** Label that displays info about current volume (free/total space) */
     private VolumeSpaceLabel volumeSpaceLabel;
@@ -182,19 +195,19 @@ public class StatusBar extends JPanel {
 
         JPanel eastPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
 
-        JobsPopupButton jobsButton = new JobsPopupButton();
+        jobsButton = new JobsPopupButton();
         jobsButton.setPopupMenuLocation(SwingConstants.TOP);
 
         eastPanel.add(jobsButton);
-        eastPanel.add(Box.createRigidArea(new Dimension(2, 0)));
+        eastPanel.add(createSpacer());
 
         // Add a button for interacting with the trash, only if the current platform has a trash implementation
         if (DesktopManager.getTrash() != null) {
-            TrashPopupButton trashButton = new TrashPopupButton(mainFrame);
+            trashButton = new TrashPopupButton(mainFrame);
             trashButton.setPopupMenuLocation(SwingConstants.TOP);
 
             eastPanel.add(trashButton);
-            eastPanel.add(Box.createRigidArea(new Dimension(2, 0)));
+            eastPanel.add(createSpacer());
         }
 
         volumeSpaceLabel = new VolumeSpaceLabel();
@@ -415,6 +428,58 @@ public class StatusBar extends JPanel {
         setStatusInfo(text, null, icon, iconBeforeText);
     }
 
+    /** Creates a rigid spacer, which {@link #refreshScale()} keeps up to date with the UI scale. */
+    private Box.Filler createSpacer() {
+        Box.Filler spacer = (Box.Filler) Box.createRigidArea(scaledSpacerSize());
+        spacers.add(spacer);
+        return spacer;
+    }
+
+    private static Dimension scaledSpacerSize() {
+        return UIScaling.scale(new Dimension(SPACER_WIDTH, 0));
+    }
+
+    /**
+     * Applies the current UI scale again to the components that are sized when they are created: the loading
+     * indicator, the buttons' icons, the spacers between the components and the labels' font.
+     */
+    public void refreshScale() {
+        // The font is read when the status bar is created, before its theme listener is registered: a scale change in
+        // between is not notified to it, so the font for the current scale is applied here too
+        Font font = ThemeManager.getCurrentFont(Theme.STATUS_BAR_FONT);
+        selectedFilesLabel.setFont(font);
+        volumeSpaceLabel.setFont(font);
+        boolean changed = dial.refreshDefaultSize();
+        if (jobsButton != null)
+            jobsButton.refreshScale();
+        if (trashButton != null)
+            trashButton.refreshScale();
+        Dimension spacerSize = scaledSpacerSize();
+        for (Box.Filler spacer : spacers)
+            spacer.changeShape(spacerSize, spacerSize, spacerSize);
+        revalidate();
+        repaint();
+        // The placeholder must keep the dial's height, so that the status bar's height does not change between
+        // idle and loading: replace it if it is the one being displayed
+        if (placeholderIcon != null && selectedFilesLabel.getIcon() == placeholderIcon) {
+            selectedFilesLabel.setIcon(placeholderIcon = createPlaceholderIcon());
+            changed = true;
+        }
+        if (changed) {
+            // The indicator may be the label's icon at this moment: have the label take its new size
+            selectedFilesLabel.revalidate();
+            selectedFilesLabel.repaint();
+        }
+    }
+
+    /**
+     * Creates a transparent icon as high as the loading indicator, for the label's height to remain constant.
+     */
+    private static Icon createPlaceholderIcon() {
+        int height = UIScaling.scale(SpinningDial.DEFAULT_SIZE);
+        return new ImageIcon(new BufferedImage(1, height, BufferedImage.TYPE_INT_ARGB));
+    }
+
     private void setStatusInfo(String text, String tooltip, Icon icon, boolean iconBeforeText) {
         selectedFilesLabel.setText(text);
         selectedFilesLabel.setToolTipText(tooltip);
@@ -425,8 +490,7 @@ public class StatusBar extends JPanel {
             // A label's height is roughly the max of the text's font height and the icon (if any). So if there is no
             // icon for the label, we use a transparent image for padding in case the text's font height is smaller
             // than a 'standard' (16x16) icon. This ensures that the label's height remains constant.
-            BufferedImage bi = new BufferedImage(1, 16, BufferedImage.TYPE_INT_ARGB);
-            icon = new ImageIcon(bi);
+            icon = placeholderIcon = createPlaceholderIcon();
         }
         selectedFilesLabel.setIcon(icon);
 
@@ -623,7 +687,7 @@ public class StatusBar extends JPanel {
         @Override
         public Dimension getPreferredSize() {
             Dimension d = super.getPreferredSize();
-            return new Dimension(d.width+4, d.height+2);
+            return new Dimension(d.width + UIScaling.scale(4), d.height + UIScaling.scale(2));
         }
 
         /**

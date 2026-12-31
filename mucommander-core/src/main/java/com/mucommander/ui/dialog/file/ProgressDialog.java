@@ -69,6 +69,7 @@ import com.mucommander.ui.chooser.SizeChooser;
 import com.mucommander.ui.icon.IconManager;
 import com.mucommander.ui.main.MainFrame;
 import com.mucommander.ui.main.StatusBar;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * This dialog informs the user of the progress made by a FileJob and allows to control it: pause/resume it, stop it,
@@ -117,7 +118,7 @@ public class ProgressDialog extends FocusDialog implements ActionListener, ItemL
     private final static Dimension MAXIMUM_DIALOG_DIMENSION = new Dimension(410,10000);
     private final static Dimension MINIMUM_DIALOG_DIMENSION = new Dimension(410,0);
 
-    /** Height allocated to the 'speed graph' */
+    /** Unscaled height allocated to the 'speed graph'; scaled to the current UI scale when the dialog is initialized. */
     private final static int SPEED_GRAPH_HEIGHT = 80;
 
     static {
@@ -182,7 +183,7 @@ public class ProgressDialog extends FocusDialog implements ActionListener, ItemL
             YBoxPanel advancedPanel = new YBoxPanel();
 
             this.speedGraph = new SpeedGraph();
-            speedGraph.setPreferredSize(new Dimension(0, SPEED_GRAPH_HEIGHT));
+            speedGraph.setPreferredSize(new Dimension(0, UIScaling.scale(SPEED_GRAPH_HEIGHT)));
             advancedPanel.add(speedGraph);
 
             advancedPanel.addSpace(5);

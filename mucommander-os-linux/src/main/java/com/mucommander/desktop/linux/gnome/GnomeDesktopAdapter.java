@@ -17,6 +17,8 @@
 
 package com.mucommander.desktop.linux.gnome;
 
+import java.awt.Toolkit;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -120,8 +122,27 @@ abstract class GnomeDesktopAdapter extends DefaultDesktopAdapter {
     public boolean isForwardMouseButton(MouseEvent e) {
         return e.getButton() == 7;
     }
+
     @Override
     public boolean isBackMouseButton(MouseEvent e) {
         return e.getButton() == 6;
+    }
+
+    /**
+     * Returns the scale factor derived from GNOME's {@code Xft.dpi} setting, relative to 96 DPI.
+     * <p>
+     * The setting is read on every call rather than cached, as AWT keeps the desktop property up to date: the
+     * factor can go down as well as up when the desktop scaling changes at runtime.
+     * </p>
+     */
+    @Override
+    public float getDesktopScaleFactor() {
+        Object xftDpi = Toolkit.getDefaultToolkit().getDesktopProperty("gnome.Xft/DPI");
+        if (xftDpi instanceof Integer) {
+            int dpi = ((Integer) xftDpi) / 1024;
+            if (dpi > 96)
+                return dpi / 96f;
+        }
+        return 1f;
     }
 }

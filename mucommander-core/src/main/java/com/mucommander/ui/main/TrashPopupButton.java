@@ -29,6 +29,7 @@ import com.mucommander.desktop.ActionType;
 import com.mucommander.ui.action.ActionManager;
 import com.mucommander.ui.button.PopupButton;
 import com.mucommander.ui.icon.IconManager;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * TrashPopupButton is a button that allows to interact with the current platform's trash, as returned by
@@ -50,7 +51,7 @@ class TrashPopupButton extends PopupButton {
         this.mainFrame = mainFrame;
 
         setContentAreaFilled(false);
-        setIcon(IconManager.getIcon(IconManager.STATUS_BAR_ICON_SET, "trash.png"));
+        refreshScale();
 
         // Rollover-enable the button and hold a reference to the RolloverButtonAdapter instance so that it doesn't
         // get garbage-collected
@@ -93,8 +94,17 @@ class TrashPopupButton extends PopupButton {
     /**
      * Replace the default insets to be exactly (2,2,2,2).
      */
+    /**
+     * Fetches the button's icon again, for the current UI scale: it is scaled when it is fetched.
+     */
+    void refreshScale() {
+        setIcon(IconManager.getIcon(IconManager.STATUS_BAR_ICON_SET, "trash.png"));
+        revalidate();
+        repaint();
+    }
+
     @Override
     public Insets getInsets() {
-        return new Insets(2, 2, 2, 2);
+        return UIScaling.scale(new Insets(2, 2, 2, 2));
     }
 }

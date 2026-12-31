@@ -22,6 +22,7 @@ import java.awt.Component;
 import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.Frame;
+import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowEvent;
@@ -42,6 +43,7 @@ import org.slf4j.LoggerFactory;
 
 import com.mucommander.commons.runtime.OsFamily;
 import com.mucommander.commons.util.ui.helper.FocusRequester;
+import com.mucommander.commons.util.ui.helper.ScreenServices;
 
 
 /**
@@ -62,6 +64,9 @@ public class FocusDialog extends JDialog implements WindowListener {
 
     /** Maximum dimensions of this dialog, may be null */
     private Dimension maximumDimension;
+
+    /** Window insets (e.g. title bar) that were in effect the last time this dialog was packed */
+    private java.awt.Insets lastPackInsets;
 
     /** Has this window been activated yet ? */
     private boolean firstTimeActivated;
@@ -91,8 +96,24 @@ public class FocusDialog extends JDialog implements WindowListener {
         setLocationRelativeTo(locationRelativeComp);
 
         JPanel contentPane = (JPanel)getContentPane();
-        contentPane.setBorder(new EmptyBorder(6, 8, 6, 8));
+        contentPane.setBorder(new EmptyBorder(DialogToolkit.scale(6), DialogToolkit.scale(8),
+                DialogToolkit.scale(6), DialogToolkit.scale(8)));
         setResizable(true);
+
+        // The window insets (e.g. a client-side title bar on Wayland) may only be known, or change, once the
+        // window is realized, after pack() has already sized the dialog with the earlier insets. The content
+        // area would then end up smaller than its preferred size and clip components, so pack again.
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent e) {
+                repackIfInsetsChanged();
+            }
+
+            @Override
+            public void componentShown(java.awt.event.ComponentEvent e) {
+                repackIfInsetsChanged();
+            }
+        });
 
         // Important: dispose (release resources) window on close, default is HIDE_ON_CLOSE
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
@@ -176,19 +197,34 @@ public class FocusDialog extends JDialog implements WindowListener {
     }
 
 
+    private void repackIfInsetsChanged() {
+        if (lastPackInsets != null && isDisplayable() && !getInsets().equals(lastPackInsets))
+            pack();
+    }
+
     /**
      * Overrides Window.pack() to take into account minimum and maximum dialog size (if specified).
      */
     @Override
     public void pack()  {
         super.pack();
+        lastPackInsets = getInsets();
+        // Apply the maximum dimensions (if any) first. This only shrinks the dialog, so a maximum
+        // that already fits the screen is left unchanged, while a maximum that exceeds the screen
+        // (e.g. an unbounded height) still cannot push the dialog off-screen.
         if(maximumDimension!=null)
-            DialogToolkit.fitToMaxDimension(this, maximumDimension);
-        else
-            DialogToolkit.fitToScreen(this);
+            DialogToolkit.fitToMaxDimension(this, DialogToolkit.scale(maximumDimension));
 
+        // Minimum dimensions are not scaled: they are lower bounds that scaled content already exceeds,
+        // and scaling them would leave dialogs with too much empty space.
         if(minimumDimension!=null)
             DialogToolkit.fitToMinDimension(this, minimumDimension);
+
+        // Constrain to the screen last: callers may have scaled the minimum dimensions, and a scaled
+        // minimum width can exceed the usable screen area (e.g. on a small HiDPI display). In that
+        // case the screen constraint has to win, otherwise the dialog would be displayed off-screen.
+        // When the minimum fits, this leaves the dialog's size unchanged.
+        DialogToolkit.fitToScreen(this);
     }
 
     /**

@@ -453,10 +453,43 @@ public class ActionManager {
             // Retrieve the standard icon image (if any) and use it as the action's icon
             ImageIcon icon = ActionProperties.getActionIcon(actionId);
             if (icon != null) {
-                action.setIcon(icon);
+                action.setIcon(icon, () -> ActionProperties.getActionIcon(actionId));
             }
         }
         return new ActionAndIdPair(action, actionId);
+    }
+
+    /**
+     * Loads the icons of all the existing actions again from their resources, at the current UI scale. Icons are
+     * loaded at the UI scale in effect at that time, so this has to be called when that scale changes.
+     */
+    public static void reloadActionIcons() {
+        List<Map<ActionParameters, ActionAndIdPair>> frameActions;
+        synchronized (mainFrameActionsMap) {
+            frameActions = new ArrayList<>(mainFrameActionsMap.values());
+        }
+        for (Map<ActionParameters, ActionAndIdPair> actions : frameActions) {
+            for (ActionAndIdPair actionAndIdPair : actions.values())
+                actionAndIdPair.getAction().reloadIcon();
+        }
+    }
+
+    /**
+     * Loads the icons of the existing actions of the given frame again from their resources, at the current UI scale.
+     * This catches up actions that were still being created, and hence not reached, when
+     * {@link #reloadActionIcons()} ran for a scale change, e.g. while the frame was being built.
+     *
+     * @param mainFrame the frame whose actions' icons to reload
+     */
+    public static void reloadActionIcons(MainFrame mainFrame) {
+        Map<ActionParameters, ActionAndIdPair> actions;
+        synchronized (mainFrameActionsMap) {
+            actions = mainFrameActionsMap.get(mainFrame);
+        }
+        if (actions != null) {
+            for (ActionAndIdPair actionAndIdPair : actions.values())
+                actionAndIdPair.getAction().reloadIcon();
+        }
     }
 
     /**

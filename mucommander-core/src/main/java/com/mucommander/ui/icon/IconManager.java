@@ -18,6 +18,7 @@
 
 package com.mucommander.ui.icon;
 
+import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Image;
 import java.awt.Insets;
@@ -33,6 +34,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.mucommander.commons.file.util.ResourceLoader;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * IconManager takes care of loading, caching, rescaling the icons contained inside the application's JAR file.
@@ -44,6 +46,9 @@ public class IconManager {
 	
     /** Caches for the different icon sets */
     private final static Map<String, ImageIcon> caches[];
+
+    /** Caches of the scaled variants of the icons of the cached icon sets, keyed by icon name and scale factor */
+    private final static Map<String, ImageIcon> scaledCaches[];
 
     /** Designates the file icon set */
     public final static int FILE_ICON_SET        = 0;
@@ -86,6 +91,12 @@ public class IconManager {
         caches[STATUS_BAR_ICON_SET] = new Hashtable<String, ImageIcon>();
         caches[COMMON_ICON_SET]     = new Hashtable<String, ImageIcon>();
         caches[PROGRESS_ICON_SET]   = new Hashtable<String, ImageIcon>();
+
+        scaledCaches = new Hashtable[ICON_SET_FOLDERS.length];
+        for (int i = 0; i < caches.length; i++) {
+            if (caches[i] != null)
+                scaledCaches[i] = new Hashtable<String, ImageIcon>();
+        }
     }
 
 
@@ -114,10 +125,10 @@ public class IconManager {
 
     /**
      * Convenience method, calls and returns the result of {@link #getIcon(String, float) getIcon(iconPath, scaleFactor)}
-     * with a scale factor of 1.0f (no rescaling).
+     * with the UI scale factor, so that the icon follows the display and look &amp; feel scaling.
      */
     public static ImageIcon getIcon(String iconPath) {
-        return getIcon(iconPath, 1.0f);
+        return getIcon(iconPath, UIScaling.getScaleFactor());
     }
 
 
@@ -132,7 +143,24 @@ public class IconManager {
             return icon;
 
         Image image = icon.getImage();
-        return new ImageIcon(image.getScaledInstance((int)(scaleFactor*image.getWidth(null)), (int)(scaleFactor*image.getHeight(null)), Image.SCALE_AREA_AVERAGING));
+        return getScaledIcon(icon, new Dimension((int)(scaleFactor*image.getWidth(null)), (int)(scaleFactor*image.getHeight(null))));
+    }
+
+    /**
+     * Returns a version of the given ImageIcon instance that is resized to the specified dimension. Unlike
+     * {@link #getScaledIcon(ImageIcon, float)}, which keeps the proportions of the icon, both the width and the height
+     * are those of the dimension, whatever the proportions of the icon.
+     *
+     * @param icon the icon to resize, may be <code>null</code>.
+     * @param size the dimension to resize the icon to, in pixels. Each of its sides is at least one pixel in the result,
+     * so that an extremely small dimension cannot produce an empty image.
+     * @return the resized icon, <code>null</code> if the given icon is <code>null</code>.
+     */
+    public static ImageIcon getScaledIcon(ImageIcon icon, Dimension size) {
+        if(icon==null)
+            return null;
+
+        return new ImageIcon(icon.getImage().getScaledInstance(Math.max(1, size.width), Math.max(1, size.height), Image.SCALE_AREA_AVERAGING));
     }
 
     /**
@@ -177,14 +205,14 @@ public class IconManager {
 
         if(cache==null) {
             // No caching, simply create the icon
-            icon = getIcon(ICON_SET_FOLDERS[iconSet]+iconName);
+            icon = getIcon(ICON_SET_FOLDERS[iconSet]+iconName, 1.0f);
         }
         else {
             // Look for the icon in the cache
             icon = cache.get(iconName);
             if(icon==null) {
                 // Icon is not in the cache, let's create it
-                icon = getIcon(ICON_SET_FOLDERS[iconSet]+iconName);
+                icon = getIcon(ICON_SET_FOLDERS[iconSet]+iconName, 1.0f);
                 // and add it to the cache if icon exists
                 if(icon!=null)
                     cache.put(iconName, icon);
@@ -194,16 +222,25 @@ public class IconManager {
         if(icon==null)
             return null;
 
-        return scaleFactor==1.0f?icon:getScaledIcon(icon, scaleFactor);
+        if(scaleFactor==1.0f)
+            return icon;
+
+        Map<String, ImageIcon> scaledCache = scaledCaches[iconSet];
+        if(scaledCache==null)
+            return getScaledIcon(icon, scaleFactor);
+
+        // Reuse the scaled variant of the cached icon rather than rescaling the image on each call
+        final ImageIcon unscaledIcon = icon;
+        return scaledCache.computeIfAbsent(iconName+"@"+scaleFactor, k -> getScaledIcon(unscaledIcon, scaleFactor));
     }
 
 
     /**
      * Convenience method, calls and returns the result of {@link #getIcon(int, String, float) getIcon(iconSet, iconName, scaleFactor)}
-     * with a scale factor of 1.0f (no rescaling).
+     * with the UI scale factor, so that the icon follows the display and look &amp; feel scaling.
      */
     public static ImageIcon getIcon(int iconSet, String iconName) {
-        return getIcon(iconSet, iconName, 1.0f);
+        return getIcon(iconSet, iconName, UIScaling.getScaleFactor());
     }
 
 

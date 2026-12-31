@@ -26,8 +26,11 @@ import java.awt.AWTEvent;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
+import java.awt.Dimension;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Point;
+import java.awt.RenderingHints;
 import java.awt.Robot;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
@@ -159,7 +162,43 @@ public class ColorPicker extends JButton implements ActionListener, AWTEventList
         g.drawImage(cursorIcon.getImage(), 0, 0, null);
         g.drawImage(iconMaskBi, 0, 0, null);
 
-        setCustomCursor(Toolkit.getDefaultToolkit().createCustomCursor(iconBi, new Point(0,15), getClass().getName()));
+        // Fit the image to a cursor size supported by the platform, which would otherwise resize it itself without
+        // adjusting the hotspot accordingly
+        Toolkit toolkit = Toolkit.getDefaultToolkit();
+        BufferedImage cursorBi = fitToCursorSize(iconBi, toolkit.getBestCursorSize(iconWidth, iconHeight));
+
+        // The hotspot is the eyedropper's tip, at the bottom-left corner of the image. It must follow
+        // the image's scaling (the icon is scaled by the UI scale factor), otherwise the tip and the
+        // pointer would be offset from each other on HiDPI displays.
+        setCustomCursor(toolkit.createCustomCursor(cursorBi, new Point(0, cursorBi.getHeight()-1), getClass().getName()));
+    }
+
+    /**
+     * Returns an image of the given cursor size with the given image anchored at its bottom-left corner, so that the
+     * eyedropper's tip remains at that corner. The image is scaled down, preserving its aspect ratio, if it does not
+     * fit the cursor size. The given image is returned as is if the size matches it or is not valid (custom cursors
+     * not supported).
+     */
+    private static BufferedImage fitToCursorSize(BufferedImage image, Dimension cursorSize) {
+        int width = image.getWidth();
+        int height = image.getHeight();
+        if (cursorSize == null || cursorSize.width <= 0 || cursorSize.height <= 0
+                || (cursorSize.width == width && cursorSize.height == height))
+            return image;
+
+        double scale = Math.min(1d, Math.min((double) cursorSize.width / width, (double) cursorSize.height / height));
+        int scaledWidth = Math.max(1, (int) Math.round(width * scale));
+        int scaledHeight = Math.max(1, (int) Math.round(height * scale));
+
+        BufferedImage fitted = new BufferedImage(cursorSize.width, cursorSize.height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = fitted.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(image, 0, cursorSize.height - scaledHeight, scaledWidth, scaledHeight, null);
+        } finally {
+            g.dispose();
+        }
+        return fitted;
     }
 
     private void setCustomCursor(Cursor cursor) {

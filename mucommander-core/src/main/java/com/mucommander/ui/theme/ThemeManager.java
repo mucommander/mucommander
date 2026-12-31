@@ -910,7 +910,27 @@ public class ThemeManager {
         triggerThemeChange(oldTheme, currentTheme);
     }
 
-    public synchronized static Font getCurrentFont(int id) {return currentTheme.getFont(id);}
+    /**
+     * Returns the current value of the specified theme font, scaled by the UI scale factor so that
+     * it follows the display and look &amp; feel scaling.
+     */
+    public synchronized static Font getCurrentFont(int id) {return UIScaling.scale(currentTheme.getFont(id));}
+
+    /**
+     * Notifies the current theme's listeners of the current value of the specified font, scaled by
+     * the current UI scale factor.
+     * <p>
+     * A change of the UI scale factor (e.g. when the look &amp; feel is changed) does not
+     * necessarily fire theme font change events, so components caching a scaled theme font, such
+     * as {@link ThemeCache}, must be refreshed explicitly through this method.
+     * </p>
+     *
+     * @param id identifier of the font to refresh.
+     */
+    public synchronized static void refreshCurrentFont(int id) {
+        if(currentTheme != null)
+            triggerFontEvent(new FontChangedEvent(currentTheme, id, currentTheme.getFont(id)));
+    }
 
     public synchronized static Color getCurrentColor(int id) {return currentTheme.getColor(id);}
 
@@ -1045,14 +1065,61 @@ public class ThemeManager {
     public static void addCurrentThemeListener(ThemeListener listener) {synchronized (listeners) {listeners.put(listener, null);}}
 
     /**
+     * Atomically registers the given listener and returns the current scaled font for the given id.
+     * The registration and fetch are performed while holding the same locks as {@link #triggerFontEvent(FontChangedEvent)}
+     * and {@link #setCurrentTheme(Theme)}, so a font change that races with construction cannot be missed
+     * nor have its newer value overwritten by a stale catch-up.
+     *
+     * @param listener listener to register
+     * @param fontId identifier of the font to fetch
+     * @return current scaled font for the given id
+     */
+    public static Font addCurrentThemeListenerAndGetFont(ThemeListener listener, int fontId) {
+        synchronized (ThemeManager.class) {
+            // Read the theme without holding the listeners monitor: a theme can be read by a thread
+            // that then notifies listeners, and holding listeners here would invert the lock order.
+            Font font = currentTheme == null ? null : UIScaling.scale(currentTheme.getFont(fontId));
+            synchronized (listeners) {
+                listeners.put(listener, null);
+            }
+            return font;
+        }
+    }
+
+    /**
+     * Atomically registers the given listener and applies the current scaled font while holding the manager lock,
+     * which is the lock that orders event delivery. This prevents a font event that applies a newer font between
+     * fetch and apply from being overwritten by the stale catch-up. The listeners monitor is not held while the
+     * theme is read or while the applier runs, since both may call back into theme/listener code.
+     *
+     * @param listener listener to register
+     * @param fontId identifier of the font to fetch and apply
+     * @param applier consumer that applies the fetched scaled font; executed while holding the manager lock
+     */
+    public static void addCurrentThemeListenerAndApplyFont(ThemeListener listener, int fontId, java.util.function.Consumer<Font> applier) {
+        synchronized (ThemeManager.class) {
+            Font scaled = currentTheme == null ? null : UIScaling.scale(currentTheme.getFont(fontId));
+            synchronized (listeners) {
+                listeners.put(listener, null);
+            }
+            applier.accept(scaled);
+        }
+    }
+
+    /**
      * Notifies all theme listeners of the specified font event.
      * @param event event to pass down to registered listeners.
      * @see         #triggerThemeChange(Theme,Theme)
      */
     private static void triggerFontEvent(FontChangedEvent event) {
-        synchronized (listeners) {
-            for(ThemeListener listener : listeners.keySet())
-                listener.fontChanged(event);
+        // Lock order must match addCurrentThemeListenerAndApplyFont: ThemeManager.class before listeners
+        synchronized (ThemeManager.class) {
+            // Listeners expect the same scaled font that getCurrentFont would return
+            FontChangedEvent scaledEvent = new FontChangedEvent(event.getSource(), event.getFontId(), UIScaling.scale(event.getFont()));
+            synchronized (listeners) {
+                for(ThemeListener listener : listeners.keySet())
+                    listener.fontChanged(scaledEvent);
+            }
         }
     }
 
@@ -1062,9 +1129,12 @@ public class ThemeManager {
      * @see         #triggerThemeChange(Theme,Theme)
      */
     private static void triggerColorEvent(ColorChangedEvent event) {
-        synchronized (listeners) {
-            for(ThemeListener listener : listeners.keySet())
-                listener.colorChanged(event);
+        // Lock order must match addCurrentThemeListenerAndApplyFont: ThemeManager.class before listeners
+        synchronized (ThemeManager.class) {
+            synchronized (listeners) {
+                for(ThemeListener listener : listeners.keySet())
+                    listener.colorChanged(event);
+            }
         }
     }
 

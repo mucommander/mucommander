@@ -27,6 +27,7 @@ import javax.swing.UIManager;
 
 import com.mucommander.commons.util.ui.layout.YBoxPanel;
 import com.mucommander.commons.util.ui.text.MultiLineLabel;
+import com.mucommander.ui.theme.UIScaling;
 
 /**
  * InformationPane is a panel which is suitable for use in dialogs, to give information about the action that the
@@ -164,7 +165,7 @@ public class InformationPane extends JPanel {
             return null;
         }
 
-        return UIManager.getIcon("OptionPane."+optionPaneIcon);
+        return UIScaling.scaleLookAndFeelIcon(UIManager.getIcon("OptionPane."+optionPaneIcon));
     }
 
     /**

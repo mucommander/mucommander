@@ -154,6 +154,17 @@ public class CommandBar extends JPanel {
     }
 
     /**
+     * Applies the current UI scale again to the buttons, whose margins, icons and sizes are calculated when they are
+     * created. The actions' icons must have been reloaded first.
+     */
+    public void refreshScale() {
+        if (buttons != null)
+            Arrays.stream(buttons).forEach(CommandBarButton::refreshScale);
+        revalidate();
+        repaint();
+    }
+
+    /**
      * Displays/hides alternate actions: buttons that have an alternate action show it when the command bar's
      * modifier is pressed (Shift by default).
      */
