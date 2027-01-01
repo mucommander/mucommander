@@ -54,8 +54,10 @@ Swing UI. The application entry point is
 - The wiki is a separate Git repository:
   `https://github.com/mucommander/mucommander.wiki.git`. When a wiki update is
   needed, propose it on a separate wiki branch and include the branch name and
-  a link to the wiki diff in the application PR. Do not publish changes to the
-  wiki's default branch without approval.
+  a link to the wiki diff in the application PR. If you cannot push to the
+  wiki, include the proposed changes as a patch or Markdown in the application
+  PR for a maintainer to apply. Do not publish changes to the wiki's default
+  branch without approval.
 
 ## Release notes and commits
 
