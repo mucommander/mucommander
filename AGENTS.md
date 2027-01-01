@@ -45,6 +45,18 @@ Swing UI. The application entry point is
 - On macOS, startup appearance must be applied before AWT initialization.
   See `muCommander.main()` before changing its initialization order.
 
+## Wiki
+
+- For user-visible changes, check whether the
+  [wiki](https://github.com/mucommander/mucommander/wiki) also needs updating.
+  Verify existing documentation against the code and preserve useful user
+  guidance.
+- The wiki is a separate Git repository:
+  `https://github.com/mucommander/mucommander.wiki.git`. When a wiki update is
+  needed, propose it on a separate wiki branch and include the branch name and
+  a link to the wiki diff in the application PR. Do not publish changes to the
+  wiki's default branch without approval.
+
 ## Release notes and commits
 
 - For user-visible changes, update `package/readme.txt` according to
